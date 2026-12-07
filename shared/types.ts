@@ -335,6 +335,8 @@ export interface KnowledgeReadTurn {
   error?: string;
 }
 export interface KnowledgeReadSession {
+  // Started without forking its parent's model-side conversation, so the parent's reading is passed as text.
+  inheritText?: boolean;
   chapterResults?: KnowledgeChapter[];
   portableMemory?: { through: number; text: string };
   id: string;

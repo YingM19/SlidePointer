@@ -9,6 +9,7 @@ import type { AISettings, Turn, LearningNote, Source, ToolActivity } from "../sh
 import { serveToolBroker, toolTitles } from "./ai-tool-broker.ts";
 import { claudeContent, runClaude, type ClaudeToolEvent } from "./claude-code.ts";
 import { readerToolNames } from "./reader-tools.ts";
+import { AgySessionWorker } from "./antigravity.ts";
 import { isClaudeSession, newClaudeSession, runClaudeSession } from "./claude-sessions.ts";
 import { fileURLToPath } from "node:url";
 
@@ -23,6 +24,16 @@ export class AIRuntime {
   constructor(readonly config: AIConfig) {}
   worker(connection: AIConnection, options: AIOptions, settings: AISettings, broker?: ToolBroker): AIWorker {
     if (connection.protocol === "claude-code") return new ClaudeCodeWorker(this.config, connection, options, settings, broker);
+    if (connection.protocol === "antigravity") {
+      // Antigravity gets no app tools: its own tools are refused, so it answers from the material sent.
+      const assistant = settings.assistantSnapshot || this.config.assistant(settings.assistantId);
+      const worker = new AgySessionWorker(connection, { system: `${instructions}
+助手要求：${assistant.prompt}
+表达偏好：${assistant.style}
+本轮没有可用工具，只依据提供的资料回答，不能声称已经搜索或读取了其他页面。`, effort: options.effort, ephemeral: options.ephemeral !== false });
+      return { thread: (model: string, threadId?: string) => worker.thread(model, threadId), fork: (model: string, threadId: string) => worker.fork(model, threadId), shutdown: () => worker.shutdown(),
+        run: (threadId: string, text: string, images: string[], onEvent: RuntimeEvent, signal?: AbortSignal, opts: AIOptions & { model?: string } = {}) => worker.run(threadId, text, settings.textOnly ? [] : images, onEvent, signal, { effort: opts.effort ?? options.effort, model: opts.model }) } as unknown as AIWorker;
+    }
     return connection.protocol === "codex" ? broker ? new BrokerCodex(this.config.store.dir, { ...options, executable: connection.codexPath }, broker) : new Codex(this.config.store.dir, { ...options, executable: connection.codexPath }) : new NativeWorker(this.config, connection, settings, broker);
   }
   context(documentIds: string[], courseId?: string, history: Turn[] = [], scope?: { documentId: string; page: number; scope: string }): AIContext {

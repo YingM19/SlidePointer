@@ -353,3 +353,24 @@ test("保存下来的额度提示不算结果：重试时这一步重新请求�
     assert.equal(redone.answer, "真正的章节成果"); assert.equal(runs.length, 1);
   } finally { await engine.close(); f.close(); }
 });
+
+test("Antigravity 只在父检查点仍是最新一轮时分叉，否则改用文字继承", async () => {
+  const f = fixture([1]); const forks: string[] = []; const runs: string[] = [];
+  const worker = { thread: async (_m: string, id?: string) => id || "agy:fresh", fork: async (_m: string, id: string) => { forks.push(id); return "agy:forked"; }, shutdown: async () => {}, rpc: async () => ({ thread: { turns: [] } }),
+    run: async (_t: string, text: string) => { runs.push(text); return { status: "completed", text: "笔记", turnId: "" }; } };
+  const engine = new PersistentKnowledgeRuntime(f.store, config("antigravity"), new Scheduler(), { antigravity: () => worker });
+  try {
+    const root = createReadingSession(f.store, f.course.id, [f.docs[0].id], { connectionId: "antigravity", model: "test" }, "课程", 1);
+    root.threadId = "agy:root"; root.turns.push({ id: randomUUID(), key: "framework", prompt: "框架", answer: "课程框架要点", images: [], sources: [], pages: [], state: "completed" });
+    root.checkpoint = checkpoint(root, "fork"); f.store.put("knowledgeSession", root);
+    const latest = createReadingSession(f.store, f.course.id, [f.docs[0].id], { connectionId: "antigravity", model: "test" }, "章节", 1, f.docs[0].id, root.checkpoint);
+    await engine.read(latest.id, { key: "batch:0", prompt: "第一批" }, new AbortController().signal);
+    assert.deepEqual(forks, ["agy:root"]); assert.ok(!runs[0].includes("课程框架要点"), "分叉后上下文在模型端，不再重发");
+    // The course session moved on: forking now would carry turns the checkpoint never had.
+    const stale = structuredClone(root.checkpoint!); root.turns.push({ id: randomUUID(), key: "integrate:x", prompt: "整合", answer: "后来的整合", images: [], sources: [], pages: [], state: "completed" }); f.store.put("knowledgeSession", root);
+    const later = createReadingSession(f.store, f.course.id, [f.docs[0].id], { connectionId: "antigravity", model: "test" }, "章节二", 1, f.docs[0].id, stale);
+    await engine.read(later.id, { key: "batch:0", prompt: "第一批" }, new AbortController().signal);
+    assert.equal(forks.length, 1); assert.ok(runs[1].includes("课程框架要点") && !runs[1].includes("后来的整合"));
+    assert.equal(f.store.get<KnowledgeReadSession>("knowledgeSession", later.id)?.inheritText, true);
+  } finally { await engine.close(); f.close(); }
+});

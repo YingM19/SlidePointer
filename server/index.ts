@@ -19,6 +19,7 @@ import { ResearchTools } from "./ai-tool-broker.ts";
 import type { ResearchRun } from "../shared/ai.ts";
 import { Codex, redact } from "./codex.ts";
 import { setClaudeWorkspace } from "./claude-code.ts";
+import { setAgyWorkspace, isAgySession, type AgySessionWorker } from "./antigravity.ts";
 import { openPdf, renderPage, pdfAssets } from "./pdf.ts";
 import { search, excerpt } from "./search.ts";
 import { ImportManager, officeCapabilities } from "./imports.ts";
@@ -57,6 +58,7 @@ mkdirSync(path.join(dir, "pdfs"), { recursive: true });
 mkdirSync(path.join(dir, "attachments"), { recursive: true });
 mkdirSync(path.join(dir, "knowledge-runtime"), { recursive: true });
 setClaudeWorkspace(path.join(dir, "ai-context-claude"));
+setAgyWorkspace(path.join(dir, "ai-context-agy"));
 const store = new Store(dir),
   ai = new Codex(dir),
   events = new EventEmitter();
@@ -783,7 +785,7 @@ async function execute(t: Turn, reuse = false) {
     // A fresh remote thread receives portable local history after a model switch.
     // Remote threads from other providers are never resumed with this provider.
     // Codex threads and Claude Code sessions keep the conversation on their side; other services get it replayed.
-    const nativeThread = resolved.connection.protocol === "codex" || resolved.connection.protocol === "claude-code";
+    const nativeThread = resolved.connection.protocol === "codex" || resolved.connection.protocol === "claude-code" || resolved.connection.protocol === "antigravity";
     if (t.switchedModel || !nativeThread) c.threadId = undefined;
     c.model = selected.model;
     t.model = selected.model;
@@ -816,8 +818,13 @@ async function execute(t: Turn, reuse = false) {
       const inherited = session?.forkFrom;
       const forkSource = inherited?.connectionId === resolved.connection.id ? inherited : seed;
       if (!c.threadId && seed) seed.mode = "context";
-      if (!c.threadId && forkSource && nativeThread && forkSource.threadId && forkSource.turnId && forkSource.connectionId === resolved.connection.id && !t.switchedModel) {
-        if (resolved.connection.protocol === "claude-code") {
+      // Antigravity forks whole conversations: only a checkpoint that is still the reading session's latest turn qualifies.
+      const latestReading = (s?: typeof forkSource) => !!s && "sessionId" in s && store.get<import("../shared/types.ts").KnowledgeReadSession>("knowledgeSession", (s as { sessionId: string }).sessionId)?.turns.length === (s as { through?: number }).through;
+      const forkable = resolved.connection.protocol === "antigravity" ? !!forkSource?.threadId && isAgySession(forkSource.threadId) && latestReading(forkSource) : !!forkSource?.turnId;
+      if (!c.threadId && forkSource && nativeThread && forkSource.threadId && forkable && forkSource.connectionId === resolved.connection.id && !t.switchedModel) {
+        if (resolved.connection.protocol === "antigravity") {
+          c.threadId = await (worker as unknown as AgySessionWorker).fork(selected.model, forkSource.threadId); if (seed) seed.mode = "fork";
+        } else if (resolved.connection.protocol === "claude-code") {
           // The Claude Code fork is written with this conversation's first request.
           if (isClaudeSession(forkSource.threadId)) { c.threadId = forkClaudeSession(store, forkSource.threadId, forkSource.turnId); if (seed) seed.mode = "fork"; }
         } else {

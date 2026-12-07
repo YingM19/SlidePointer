@@ -1,3 +1,5 @@
+import { deleteAgySessions, isAgySession } from "./antigravity.ts";
+import type { AIConnection } from "../shared/ai.ts";
 import { deleteClaudeSession, isClaudeSession } from "./claude-sessions.ts";
 import { readdirSync, unlinkSync, existsSync } from "node:fs";
 import path from "node:path";
@@ -375,6 +377,11 @@ export class Lifecycle {
       try {
         if (isClaudeSession(r.id)) {
           deleteClaudeSession(r.id); this.store.remove("claudeFork", r.id); this.store.remove("ownedThread", r.id);
+          continue;
+        }
+        if (isAgySession(r.id)) {
+          await deleteAgySessions([r.id], this.store.all<AIConnection>("aiConnection").find(c => c.protocol === "antigravity"));
+          this.store.remove("ownedThread", r.id);
           continue;
         }
         await this.ai.connect();
