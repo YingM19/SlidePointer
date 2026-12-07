@@ -1,7 +1,7 @@
 import type { AIModel, AISettings, SelectionRef, Source } from "./types.ts";
 
 export const DEFAULT_CONNECTION = "codex";
-export type AIProtocol = "codex" | "claude-code" | "openai" | "compatible" | "anthropic" | "gemini";
+export type AIProtocol = "codex" | "claude-code" | "antigravity" | "openai" | "compatible" | "anthropic" | "gemini";
 export interface AIConnection {
   id: string;
   name: string;
@@ -13,6 +13,7 @@ export interface AIConnection {
   defaultModel?: string;
   codexPath?: string;
   claudePath?: string;
+  agyPath?: string;
   hasKey?: boolean;
   checkedAt?: string;
   status?: "ready" | "unconfigured" | "error";
@@ -198,7 +199,7 @@ export function defaultEffort(model?: EffortModel) {
 const knownWindows: [RegExp, number][] = [
   [/deepseek-v4/i, 1000000], [/deepseek/i, 128000],
   [/claude|^(sonnet|opus|haiku)$/i, 200000],
-  [/gemini-(1\.5|2|3)/i, 1000000],
+  [/gemini-(1\.5|2|3|4)/i, 1000000],
   [/gpt-4\.1/i, 1000000], [/gpt-5/i, 400000], [/gpt-4o|^o\d/i, 128000],
   [/qwen/i, 128000], [/kimi|moonshot/i, 128000], [/glm-4/i, 128000],
 ];
@@ -207,6 +208,7 @@ export function contextWindowFor(model: { model: string; contextWindow?: number 
 }
 export const connectionPresets: { id: string; name: string; protocol: AIProtocol; baseUrl: string; reasoningEfforts?: string[]; defaultReasoningEffort?: string }[] = [
   { id: "claude-code", name: "Claude Code 订阅", protocol: "claude-code", baseUrl: "" },
+  { id: "antigravity", name: "Antigravity 订阅（Gemini）", protocol: "antigravity", baseUrl: "" },
   { id: "openai", name: "OpenAI", protocol: "openai", baseUrl: "https://api.openai.com/v1" },
   { id: "anthropic", name: "Anthropic", protocol: "anthropic", baseUrl: "https://api.anthropic.com/v1" },
   { id: "gemini", name: "Gemini", protocol: "gemini", baseUrl: "https://generativelanguage.googleapis.com/v1beta" },
@@ -238,7 +240,7 @@ export function withPresetEfforts<T extends AIConnection>(connection: T): T {
   return { ...connection, models: connection.models.map(m => m.capabilities?.reasoning === true && !m.supportedReasoningEfforts.length ? { ...m, supportedReasoningEfforts: preset.reasoningEfforts!.map(reasoningEffort => ({ reasoningEffort, description: "" })), defaultReasoningEffort: m.defaultReasoningEffort || preset.defaultReasoningEffort || "" } : m) };
 }
 // Subscription connections run a local official CLI and never use a base URL or API key.
-export const localCli = (protocol: AIProtocol) => protocol === "codex" || protocol === "claude-code";
+export const localCli = (protocol: AIProtocol) => protocol === "codex" || protocol === "claude-code" || protocol === "antigravity";
 export const modelKey = (connectionId: string | undefined, model: string) => `${connectionId || DEFAULT_CONNECTION}::${model}`;
 // Without a custom order, favorites come first; once the user orders the list, their order is kept exactly.
 export function orderModels<T extends { connectionId?: string; model: string }>(models: T[], prefs?: Pick<AIUserPreferences, "favorites" | "modelOrder">): T[] {
