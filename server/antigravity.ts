@@ -1,3 +1,4 @@
+import { killTree, processGroup } from "./platform.ts";
 import { spawn, execFile, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import os from "node:os";
@@ -85,12 +86,6 @@ export async function agyStatus(connection: AIConnection, env?: NodeJS.ProcessEn
   return { id: connection.id, authenticated: true, version: version || undefined, plan: "Google AI", limits };
 }
 
-function killTree(pid: number | undefined, fallback: () => void) {
-  if (process.platform === "win32" && pid) {
-    const killer = spawn("taskkill.exe", ["/PID", String(pid), "/T", "/F"], { windowsHide: true, stdio: "ignore" });
-    killer.on("error", fallback);
-  } else fallback();
-}
 function failure(text: string) {
   if (/not authenticated|login|sign in|unauthori[sz]ed|401/i.test(text)) return "Antigravity 未登录或登录已过期，请在终端运行 agy 完成登录后重试";
   if (/quota|rate.?limit|resource.?exhausted|429/i.test(text)) return "Antigravity 订阅额度已用完或请求被限流，请稍后再试";
@@ -115,7 +110,7 @@ export class AgyClient {
     return this.ready ||= (async () => {
       const command = discoverAgyCommand({ executable: this.connection.agyPath, env: this.env });
       mkdirSync(workspace, { recursive: true });
-      const child = spawn(command.command, [...command.args, "acp"], { cwd: workspace, env: agyEnv(this.env), windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
+      const child = spawn(command.command, [...command.args, "acp"], { cwd: workspace, env: agyEnv(this.env), windowsHide: true, stdio: ["pipe", "pipe", "pipe"], ...processGroup });
       this.child = child;
       let buffer = "";
       child.stdout.setEncoding("utf8");
@@ -213,7 +208,7 @@ export class AgyClient {
       const done = () => { clearTimeout(timer); resolve(); };
       const timer = setTimeout(done, 5000);
       child.once("close", done);
-      killTree(child.pid, () => child.kill());
+      killTree(child);
     });
   }
 }

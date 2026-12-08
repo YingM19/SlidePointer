@@ -1,3 +1,4 @@
+import { killTree, processGroup } from "./platform.ts";
 import { spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
@@ -89,6 +90,7 @@ function processRun(
       windowsHide: true,
       shell: false,
       stdio: ["ignore", "pipe", "pipe"],
+      ...processGroup,
     });
     let out = "",
       err = "";
@@ -101,14 +103,9 @@ function processRun(
           writeFileSync(cancellationFile, "cancel");
         } catch {}
         abortTimer = setTimeout(() => child.kill(), 15000);
-      } else if (process.platform === "win32" && signal && child.pid) {
+      } else if (signal) {
         // LibreOffice owns an isolated profile and its entire child process tree.
-        const killer = spawn(
-          "taskkill.exe",
-          ["/PID", String(child.pid), "/T", "/F"],
-          { windowsHide: true, stdio: "ignore" },
-        );
-        killer.on("error", () => child.kill());
+        killTree(child);
       } else child.kill();
     };
     signal?.addEventListener("abort", abort, { once: true });
