@@ -9,6 +9,9 @@ import * as CFB from "cfb";
 import { Store } from "../server/store.ts";
 import {
   ImportManager,
+  keynoteClose,
+  keynoteError,
+  keynoteExport,
   fileFormat,
   type convertOffice,
 } from "../server/imports.ts";
@@ -23,6 +26,7 @@ const fixture = Buffer.from(
 );
 const caps = async () => ({
   powerpoint: true,
+  keynote: false,
   libreoffice: true,
   libreofficePath: "test-only",
 });
@@ -258,6 +262,7 @@ test("超时、引擎缺失、保护错误明确失败；兼容引擎只在手�
     },
     async () => ({
       powerpoint: false,
+      keynote: false,
       libreoffice: false,
       libreofficePath: "",
     }),
@@ -297,6 +302,7 @@ test("引擎自动选择、页数不符拒绝提交、重启中断不会自动�
     },
     async () => ({
       powerpoint: false,
+      keynote: false,
       libreoffice: true,
       libreofficePath: "test",
     }),
@@ -318,4 +324,43 @@ test("引擎自动选择、页数不符拒绝提交、重启中断不会自动�
   } finally {
     t.clean();
   }
+});
+test("macOS 上 Keynote 优先于 LibreOffice，记录到文档的转换引擎", async () => {
+  const engines: string[] = [];
+  const t = setup(
+    async (_i, o, engine) => {
+      engines.push(engine);
+      await copyFile("samples/纯扫描 图形.pdf", o);
+      return undefined;
+    },
+    async () => ({
+      powerpoint: false,
+      keynote: true,
+      libreoffice: true,
+      libreofficePath: "test",
+    }),
+  );
+  try {
+    const j = await t.manager.create(fixture, "A.pptx");
+    assert.equal((await settled(t.manager, j.id)).state, "completed");
+    assert.deepEqual(engines, ["keynote"]);
+    assert.equal(t.docs[0].importEngine, "keynote");
+  } finally {
+    t.clean();
+  }
+});
+test("Keynote 脚本从参数取路径、包含跳过的幻灯片，并说明自动化权限", () => {
+  const script = keynoteExport.join("\n");
+  // Paths are passed as argv so quotes or spaces in them cannot change the script.
+  assert.match(script, /POSIX file \(item 1 of argv\)/);
+  assert.match(script, /POSIX file \(item 2 of argv\)/);
+  assert.match(script, /skipped slides:true/);
+  assert.match(script, /close theDoc saving no/);
+  assert.match(script, /if not wasRunning then quit/);
+  assert.match(keynoteClose.join("\n"), /name starts with \(item 1 of argv\)/);
+  assert.match(
+    keynoteError("execution error: Not authorized to send Apple events to Keynote. (-1743)"),
+    /自动化/,
+  );
+  assert.equal(keynoteError("其他错误"), "其他错误");
 });

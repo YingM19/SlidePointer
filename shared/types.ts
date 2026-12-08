@@ -19,12 +19,12 @@ export interface Document {
   zoom: number;
   fitMode?: "page" | "width" | "custom";
   sourceFormat?: "pdf" | "ppt" | "pptx";
-  importEngine?: "pdf" | "powerpoint" | "libreoffice";
+  importEngine?: "pdf" | ImportEngine;
   createdAt: string;
   hiddenRecent?: boolean;
   openedAt?: string;
 }
-export type ImportEngine = "powerpoint" | "libreoffice";
+export type ImportEngine = "powerpoint" | "keynote" | "libreoffice";
 export interface ImportJob {
   id: string;
   name: string;

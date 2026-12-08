@@ -1,4 +1,4 @@
-import { isWindows, killTree, processGroup } from "./platform.ts";
+import { isMac, isWindows, killTree, processGroup } from "./platform.ts";
 import { spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
@@ -165,12 +165,55 @@ export async function officeCapabilities() {
       break;
     }
   return {
-    // PowerPoint is driven over Windows COM; on other systems only LibreOffice converts.
+    // PowerPoint is driven over Windows COM and Keynote over macOS Apple Events;
+    // LibreOffice is the fallback on every system.
     powerpoint: isWindows && !!powerpoint && existsSync(powerpoint),
+    keynote: isMac && existsSync(keynoteApp),
     libreoffice: !!libreoffice,
     libreofficePath: libreoffice,
   };
 }
+
+const keynoteApp = "/Applications/Keynote.app";
+/** AppleScript lines that open a presentation in Keynote and export every slide,
+ * skipped ones included, to PDF. Paths arrive as `argv`, never inside the script.
+ * Keynote is quit afterwards only when this conversion launched it. */
+export const keynoteExport = [
+  "on run argv",
+  'set wasRunning to application "Keynote" is running',
+  'tell application "Keynote"',
+  "set theDoc to open (POSIX file (item 1 of argv))",
+  "try",
+  "export theDoc to (POSIX file (item 2 of argv)) as PDF with properties {PDF image quality:Best, skipped slides:true}",
+  "on error message number code",
+  "close theDoc saving no",
+  "if not wasRunning then quit",
+  "error message number code",
+  "end try",
+  "close theDoc saving no",
+  "if not wasRunning then quit",
+  "end tell",
+  "end run",
+];
+/** Closes, without saving, the document a cancelled conversion left open. The
+ * original is stored as `<hash>.<ext>`, so its name identifies our copy only. */
+export const keynoteClose = [
+  "on run argv",
+  'if application "Keynote" is running then tell application "Keynote" to close (every document whose name starts with (item 1 of argv)) saving no',
+  "end run",
+];
+export function keynoteError(message: string) {
+  // -1743: the user has not allowed SlidePointer's terminal to control Keynote.
+  if (/-1743/.test(message))
+    return "未获准控制 Keynote：请在“系统设置 → 隐私与安全性 → 自动化”中，允许运行 SlidePointer 的终端控制 Keynote，然后重试";
+  return message;
+}
+const osascript = (lines: string[], args: string[], signal?: AbortSignal) =>
+  processRun(
+    "/usr/bin/osascript",
+    [...lines.flatMap((line) => ["-e", line]), ...args],
+    signal,
+  );
 
 export async function convertOffice(
   input: string,
@@ -208,6 +251,18 @@ export async function convertOffice(
       .split(/\r?\n/)
       .findLast((x) => x.startsWith("{"));
     return result ? JSON.parse(result).pages : undefined;
+  }
+  if (engine === "keynote") {
+    try {
+      await osascript(keynoteExport, [input, output], signal);
+    } catch (e) {
+      // Killing osascript does not stop Keynote, so close our copy explicitly.
+      if (signal.aborted)
+        await osascript(keynoteClose, [path.parse(input).name]).catch(() => {});
+      else throw Error(keynoteError((e as Error).message));
+      throw e;
+    }
+    return undefined;
   }
   const capabilities = await officeCapabilities();
   if (!capabilities.libreofficePath) throw Error("未找到 LibreOffice");
@@ -356,12 +411,14 @@ export class ImportManager {
           : job.engine ||
             (engines.powerpoint
               ? "powerpoint"
-              : engines.libreoffice
-                ? "libreoffice"
-                : undefined);
+              : engines.keynote
+                ? "keynote"
+                : engines.libreoffice
+                  ? "libreoffice"
+                  : undefined);
       if (!engine || (engine !== "pdf" && !engines[engine]))
         throw Error(
-          "未找到可用的本地转换程序，请安装 PowerPoint 或 LibreOffice 后重试",
+          `未找到可用的本地转换程序，请安装 ${isMac ? "Keynote" : "PowerPoint"} 或 LibreOffice 后重试`,
         );
       job = this.save({ ...job, engine, state: "processing" });
       const input = path.join(
