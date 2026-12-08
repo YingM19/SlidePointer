@@ -168,13 +168,32 @@ export async function officeCapabilities() {
     // PowerPoint is driven over Windows COM and Keynote over macOS Apple Events;
     // LibreOffice is the fallback on every system.
     powerpoint: isWindows && !!powerpoint && existsSync(powerpoint),
-    keynote: isMac && existsSync(keynoteApp),
+    keynote: isMac && !!(await findKeynote()),
     libreoffice: !!libreoffice,
     libreofficePath: libreoffice,
   };
 }
 
-const keynoteApp = "/Applications/Keynote.app";
+/** Keynote's bundle name varies (e.g. "Keynote Creator Studio.app"), so look it up
+ * by bundle id through Spotlight, then fall back to the known install paths. */
+export async function findKeynote(
+  run: (exe: string, args: string[]) => Promise<string> = processRun,
+) {
+  try {
+    const found = (
+      await run("/usr/bin/mdfind", ["kMDItemCFBundleIdentifier == 'com.apple.Keynote'"])
+    )
+      .split("\n")
+      .map((p) => p.trim())
+      .find((p) => p.endsWith(".app") && !p.includes("/.Trash/") && existsSync(p));
+    if (found) return found;
+  } catch {}
+  return (
+    ["/Applications/Keynote.app", "/Applications/Keynote Creator Studio.app"].find((p) =>
+      existsSync(p),
+    ) || ""
+  );
+}
 /** AppleScript lines that open a presentation in Keynote and export every slide,
  * skipped ones included, to PDF. Paths arrive as `argv`, never inside the script.
  * Keynote is quit afterwards only when this conversion launched it. */

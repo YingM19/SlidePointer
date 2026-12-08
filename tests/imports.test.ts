@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, readFileSync } from "node:fs";
 import { copyFile, readFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -9,6 +9,7 @@ import * as CFB from "cfb";
 import { Store } from "../server/store.ts";
 import {
   ImportManager,
+  findKeynote,
   keynoteClose,
   keynoteError,
   keynoteExport,
@@ -363,4 +364,27 @@ test("Keynote 脚本从参数取路径、包含跳过的幻灯片，并说明自
     /自动化/,
   );
   assert.equal(keynoteError("其他错误"), "其他错误");
+});
+test("按 bundle id 查找 Keynote，不依赖固定的应用名", async () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "keynote-"));
+  try {
+    const app = path.join(dir, "Keynote Creator Studio.app");
+    mkdirSync(app);
+    const trashed = path.join(dir, ".Trash", "Keynote.app");
+    mkdirSync(trashed, { recursive: true });
+    const calls: string[][] = [];
+    const found = await findKeynote(async (exe, args) => {
+      calls.push([exe, ...args]);
+      return `${trashed}\n${path.join(dir, "missing.app")}\n${app}\n`;
+    });
+    assert.equal(found, app);
+    assert.deepEqual(calls, [["/usr/bin/mdfind", "kMDItemCFBundleIdentifier == 'com.apple.Keynote'"]]);
+    // Spotlight off or failing: only the known install paths are checked.
+    const fallback = await findKeynote(async () => {
+      throw Error("mdfind failed");
+    });
+    assert.equal(typeof fallback, "string");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
