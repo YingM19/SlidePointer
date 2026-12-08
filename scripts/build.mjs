@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { mkdirSync } from "node:fs";
+import { existsSync, mkdirSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -19,13 +19,18 @@ const isMain =
   process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-  const npm = path.join(
-    path.dirname(process.execPath),
-    "node_modules",
-    "npm",
-    "bin",
-    "npm-cli.js",
-  );
+  // `npm run build` passes its own CLI path; otherwise look where Windows
+  // (next to node.exe) and macOS/Linux (under lib/) installers put npm.
+  const nodeDir = path.dirname(realpathSync(process.execPath));
+  const npm = [
+    process.env.npm_execpath,
+    path.join(nodeDir, "node_modules", "npm", "bin", "npm-cli.js"),
+    path.join(nodeDir, "..", "lib", "node_modules", "npm", "bin", "npm-cli.js"),
+  ].find((p) => p && /npm-cli\.js$/.test(p) && existsSync(p));
+  if (!npm) {
+    console.error("找不到随 Node.js 安装的 npm，请重新安装 Node.js 24 或更新版本。");
+    process.exit(1);
+  }
   const child = spawn(process.execPath, [npm, "run", "build:core"], {
     cwd: root,
     stdio: "inherit",
