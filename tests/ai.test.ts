@@ -375,3 +375,28 @@ test("模型顺序：未自定义时收藏优先；自定义后严格按用户�
   assert.deepEqual(keys(orderModels([...models, m("ds", "v4")], { favorites: ["claude::opus"], modelOrder: order })), [...order, "ds::v4"], "收藏不再浮到顶部，新模型在最后");
   assert.deepEqual(moveModel(models, { favorites: [], modelOrder: order }, "codex::a", -1), order, "已在最上面时不变");
 });
+
+test("macOS 凭据存入钥匙串：密钥只经标准输入以十六进制传入，数据库不存密钥", async () => {
+  const f = fixture();
+  try {
+    const keychain = new Map<string, string>(), calls: { args: string[]; input: string }[] = [];
+    const run = async (command: string, args: string[], input: string) => {
+      assert.equal(command, "/usr/bin/security"); calls.push({ args, input });
+      if (args[0] === "-i") { const [, service, account, hex] = /-s "([^"]+)" -a "([^"]+)" -X ([0-9a-f]+)/.exec(input)!; keychain.set(`${service}|${account}`, Buffer.from(hex, "hex").toString("utf8")); return ""; }
+      const key = `${args[args.indexOf("-s") + 1]}|${args[args.indexOf("-a") + 1]}`;
+      if (args[0] === "find-generic-password") { if (!keychain.has(key)) throw Error("not found"); return keychain.get(key) + "\n"; }
+      if (args[0] === "delete-generic-password") { keychain.delete(key); return ""; }
+      throw Error("unexpected");
+    };
+    const vault = new SecretVault(f.store, run, "mac"), secret = "sk-测试 \"引号\" " + randomUUID();
+    await vault.set("conn", secret);
+    assert.ok(vault.has("conn")); assert.equal(await new SecretVault(f.store, run, "mac").get("conn"), secret);
+    assert.ok(calls.every(c => !c.args.join(" ").includes(secret)), "密钥不出现在命令参数中");
+    assert.ok(!JSON.stringify(f.store.all("aiSecret")).includes(secret));
+    vault.remove("conn"); assert.equal(vault.has("conn"), false);
+    await new Promise(r => setTimeout(r, 10)); assert.equal(keychain.size, 0);
+    await vault.set("win", "x"); f.store.put("aiSecret", { id: "win", encrypted: "AQAAAN..." });
+    await assert.rejects(vault.get("win"), /Windows 加密/);
+    await assert.rejects(new SecretVault(f.store, run, "other").set("y", "z"), /DPAPI 或 macOS 钥匙串/);
+  } finally { await f.close(); }
+});
