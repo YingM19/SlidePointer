@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { claudeContent, claudeEnv, invokeClaudeCode, limitNotice, resolveClaudeCommand, setClaudeWorkspace } from "../server/claude-code.ts";
@@ -93,7 +93,7 @@ test("runs isolated: flags, prompt file, empty workspace and a clean environment
   assert.equal(value("--setting-sources"), "");
   assert.equal(value("--input-format"), "stream-json");
   assert.equal(got.system, "你是课件助手");
-  assert.equal(path.resolve(got.cwd), path.resolve(dir, "workspace"));
+  assert.equal(realpathSync(got.cwd), realpathSync(path.join(dir, "workspace")), "macOS 的 /var 实际是 /private/var，按真实路径比较");
   assert.deepEqual(got.env, { CLAUDE_CONFIG_DIR: "D:\\claude-config" });
   assert.deepEqual(readdirSync(path.join(dir, "workspace")), [], "system prompt file is removed");
   assert.deepEqual(got.input.message.content, [{ type: "text", text: "解释这一页" }, { type: "image", source: { type: "base64", media_type: "image/png", data: "iVBORw0KGgo=" } }]);

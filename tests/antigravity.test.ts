@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { AgySessionWorker, agyContent, agyEnv, agyModelId, agyModels, agyStatus, invokeAntigravity, setAgyWorkspace } from "../server/antigravity.ts";
@@ -78,7 +78,7 @@ test("one-off requests: system prompt appended, images as ACP blocks, effort in 
   assert.deepEqual(r.usage, { input: 40, output: 7, total: 47 });
   const log = entries();
   assert.deepEqual(log[0].env, [], "Gemini and Google API keys are removed");
-  assert.equal(path.resolve(log[0].cwd), path.resolve(dir, "workspace"));
+  assert.equal(realpathSync(log[0].cwd), realpathSync(path.join(dir, "workspace")), "macOS 的 /var 实际是 /private/var，按真实路径比较");
   assert.equal(log.find(e => e.method === "session/new").params._meta.antigravity.systemPrompt.append, "你是课件助手");
   assert.equal(log.find(e => e.method === "session/set_model").params.modelId, "gemini-4-neon-low");
   assert.deepEqual(log.find(e => e.method === "session/prompt").params.prompt, [{ type: "text", text: "解释这一页" }, { type: "image", mimeType: "image/png", data: "iVBORw0KGgo=" }]);
