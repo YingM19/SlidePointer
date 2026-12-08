@@ -1,4 +1,4 @@
-import { killTree, processGroup } from "./platform.ts";
+import { isWindows, killTree, processGroup } from "./platform.ts";
 import { spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
@@ -154,13 +154,19 @@ export async function officeCapabilities() {
     process.env.LECTURE_LIBREOFFICE_PATH,
     "C:/Program Files/LibreOffice/program/soffice.com",
     "C:/Program Files (x86)/LibreOffice/program/soffice.com",
+    // macOS (the official installer and Homebrew cask both use /Applications) and Linux.
+    "/Applications/LibreOffice.app/Contents/MacOS/soffice",
+    "/opt/homebrew/bin/soffice",
+    "/usr/local/bin/soffice",
+    "/usr/bin/soffice",
   ])
     if (p && existsSync(p)) {
       libreoffice = p;
       break;
     }
   return {
-    powerpoint: !!powerpoint && existsSync(powerpoint),
+    // PowerPoint is driven over Windows COM; on other systems only LibreOffice converts.
+    powerpoint: isWindows && !!powerpoint && existsSync(powerpoint),
     libreoffice: !!libreoffice,
     libreofficePath: libreoffice,
   };
