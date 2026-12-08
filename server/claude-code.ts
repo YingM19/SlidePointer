@@ -35,7 +35,8 @@ export function resolveClaudeCommand(input: string): ClaudeCommand {
   if (/^\.[cm]?js$/.test(ext)) return { command: process.execPath, args: [file] };
   if (![".cmd", ".bat", ".ps1"].includes(ext)) throw Error(`无法启动 ${path.basename(file)}。请填写 claude.exe 或 npm 生成的 claude.cmd。`);
   const relative = shimEntry.exec(readFileSync(file, "utf8"))?.[1];
-  const entry = relative && path.resolve(path.dirname(file), relative);
+  // .cmd shims separate with backslashes; normalize so the entry resolves on every system.
+  const entry = relative && path.resolve(path.dirname(file), relative.replace(/\\/g, "/"));
   if (!entry || !existsSync(entry)) throw Error(`无法从 ${path.basename(file)} 找到 Claude Code 程序，请重新安装或填写 claude.exe 路径。`);
   return resolveClaudeCommand(entry);
 }
