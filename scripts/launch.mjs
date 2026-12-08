@@ -1,5 +1,5 @@
 import { spawn, execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildFingerprint, dependencyFingerprint } from "./build-fingerprint.mjs";
@@ -10,13 +10,17 @@ if (Number(process.versions.node.split(".")[0]) < 24) {
   console.error("需要 Node.js 24 或更新版本。");
   process.exit(1);
 }
-const npm = path.join(
-  path.dirname(process.execPath),
-  "node_modules",
-  "npm",
-  "bin",
-  "npm-cli.js",
-);
+// Windows installs npm next to node.exe; macOS and Linux (official installer, Homebrew, nvm) under lib/.
+const nodeDir = path.dirname(realpathSync(process.execPath));
+const npm = [
+  path.join(nodeDir, "node_modules", "npm", "bin", "npm-cli.js"),
+  path.join(nodeDir, "..", "lib", "node_modules", "npm", "bin", "npm-cli.js"),
+].find((p) => existsSync(p));
+if (!npm) {
+  console.error("找不到随 Node.js 安装的 npm，请重新安装 Node.js 24 或更新版本。");
+  process.exit(1);
+}
+const launcher = process.platform === "win32" ? "启动.cmd" : "启动.command";
 function run(args) {
   return new Promise((resolve, reject) => {
     const p = spawn(process.execPath, [npm, ...args], {
@@ -40,11 +44,9 @@ if (!/^\d+$/.test(port) || Number(port) < 1 || Number(port) > 65535) {
 }
 function open() {
   if (process.env.LECTURE_NO_BROWSER) return;
-  execFileSync(
-    "powershell.exe",
-    ["-NoProfile", "-Command", `Start-Process '${url}'`],
-    { windowsHide: true },
-  );
+  if (process.platform === "win32")
+    execFileSync("powershell.exe", ["-NoProfile", "-Command", `Start-Process '${url}'`], { windowsHide: true });
+  else execFileSync(process.platform === "darwin" ? "open" : "xdg-open", [url]);
 }
 try {
   console.log("[检查] Node.js " + process.versions.node);
@@ -58,7 +60,7 @@ try {
     });
     const running = await r.json().catch(() => null);
     if (running?.app === "lecture-copilot") {
-      if (running.build !== before) throw Error("应用正在运行其他版本。请关闭原启动窗口，再运行启动.cmd。");
+      if (running.build !== before) throw Error(`应用正在运行其他版本。请关闭原启动窗口，再运行${launcher}。`);
       console.log("[就绪] 已打开正在运行的 SlidePointer。");
       open();
       process.exit(0);
@@ -111,6 +113,8 @@ try {
   }
   process.on("SIGINT", () => server.kill());
   process.on("SIGTERM", () => server.kill());
+  // Closing the macOS Terminal window hangs up the launcher; the server stops with it.
+  process.on("SIGHUP", () => server.kill());
 } catch (e) {
   console.error("[启动失败] " + e.message + "\n请处理上述问题后重新启动。");
   process.exit(1);
