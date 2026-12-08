@@ -6,7 +6,7 @@
 
 通过「打开课件」、左侧添加入口或拖放导入 PDF、PPT、PPTX。导入进度和错误可在「导入记录」中查看。
 
-PPT 转换在 Windows 上使用 PowerPoint 或 LibreOffice，在 macOS 上使用 LibreOffice（安装到“应用程序”文件夹即可被检测到）。转换结果保留静态页面，不播放动画、视频或音频。若版式有差异，可先用 PowerPoint 导出 PDF，再导入。
+PPT 转换在 Windows 上使用 PowerPoint 或 LibreOffice，在 macOS 上优先使用 Keynote（App Store 免费提供），没有 Keynote 时使用 LibreOffice（安装到“应用程序”文件夹即可被检测到）。macOS 第一次用 Keynote 转换时会询问是否允许控制 Keynote，需选择“允许”。转换结果保留静态页面，不播放动画、视频或音频。若版式有差异，可先用 PowerPoint 导出 PDF，再导入。
 
 文件保存在应用的数据目录中，硬盘原文件不会因阅读、批注或整理而改变。上传和课程目录扫描不设固定的单文件大小上限，大文件导入受本机内存、磁盘和转换引擎能力影响。
 

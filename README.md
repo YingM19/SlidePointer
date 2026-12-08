@@ -11,7 +11,7 @@ Windows 与 macOS 本地课件阅读助手。直接打开 PDF、PPT、PPTX，提
 3. 翻到要问的页，输入“这一步为什么成立”，按 **Enter** 或发送按钮；**Shift+Enter** 换行，Ctrl+Enter 也可发送。中文输入法选词时 Enter 不发送。
 4. 选字或框选后显示“弹窗解释／换模型后解释／记笔记／对话引用”。选取本身不调用 AI；“弹窗解释”会立即用输入区当前的模型生成回答，“换模型后解释”只打开窗口，确认模型后才发送；对话引用在发送时才调用 AI。文字、右侧回答和解释窗回答均可右键“弹窗解释”，继续深入。
 
-依赖：Windows 或 macOS、Node.js 24+；使用 Codex 订阅时需要官方 Codex CLI。PPT 导入在 Windows 上需要 Microsoft PowerPoint 或 LibreOffice，在 macOS 上需要 LibreOffice，应用会自动检测。软件不会自动安装 Office 或调用在线转换网站。手动启动（在项目目录下运行）：
+依赖：Windows 或 macOS、Node.js 24+；使用 Codex 订阅时需要官方 Codex CLI。PPT 导入在 Windows 上需要 Microsoft PowerPoint 或 LibreOffice，在 macOS 上需要 Keynote 或 LibreOffice，应用会自动检测。软件不会自动安装 Office 或调用在线转换网站。手动启动（在项目目录下运行）：
 
 ```powershell
 npm ci
@@ -61,7 +61,7 @@ npm start
 - 阅读工具为选字、框选、搜索、适配、更多；旋转与全屏收在“更多”。工作区切换保留当前页、缩放、会话、草稿和解释窗。
 - 页码和缩放集中在底栏。新课件默认显示完整一页；桌面新默认左栏 230px、右栏 390px，已有宽度偏好保留。右栏可拖动、收起或切换对话／笔记；“展开解释”在宽屏隐藏导航并扩展至 600px，退出后恢复。900–1199px 默认收起导航，小于 900px 使用原文／对话／笔记单面板切换。
 - 阅读区使用方向键、PageUp/PageDown 翻页；输入框内保留正常编辑按键。Esc 关闭菜单或返回并排问答，解释窗需点自己的关闭按钮，Enter / Ctrl+Enter 发送问题。
-- PPT/PPTX 优先由 PowerPoint 生成静态 PDF 缓存，找不到 PowerPoint 时使用 LibreOffice；PowerPoint 失败后可点“使用兼容引擎重试”。兼容引擎可能出现字体、行距或排版差异。
+- PPT/PPTX 在 Windows 上优先由 PowerPoint、在 macOS 上优先由 Keynote 生成静态 PDF 缓存，都找不到时使用 LibreOffice；PowerPoint 失败后可点“使用兼容引擎重试”。兼容引擎可能出现字体、行距或排版差异。
 - 导入记录显示处理状态，支持取消和重试。取消后不会提交文档；PowerPoint 当前调用返回后关闭本次导入副本。超时为 180 秒，允许最多 15 秒结束辅助进程；不会按进程名强制关闭用户的 PowerPoint。
 - 缓存保留隐藏幻灯片，序号与原课件一致。原文稿只读打开，宏禁用；不保存对原文稿的更改。当前 Office 构建会忽略导出隐藏页参数，因此只在导入副本的内存中展开隐藏页，再导出并关闭。
 - PPT 的动画、视频、逐步出现效果不播放，不提供幻灯片编辑。受保护、加密或损坏的文件会明确报错。导入重启中断后需要手动重试。
