@@ -25,14 +25,20 @@ export class AIRuntime {
   worker(connection: AIConnection, options: AIOptions, settings: AISettings, broker?: ToolBroker): AIWorker {
     if (connection.protocol === "claude-code") return new ClaudeCodeWorker(this.config, connection, options, settings, broker);
     if (connection.protocol === "antigravity") {
-      // Antigravity gets no app tools: its own tools are refused, so it answers from the material sent.
+      // Antigravity may use its own web search and the app's read-only course tools; its file
+      // edits, other reads and commands are refused. Tools vary by request, so each prompt says which.
       const assistant = settings.assistantSnapshot || this.config.assistant(settings.assistantId);
+      const reader = options.agentTools && options.reader && assistant.tools.includes("course") ? readerServer(this.config.store.dir, { ...options.reader, textOnly: settings.textOnly }, options.requestId) : undefined;
+      const web = !!options.webSearch;
+      const allowed = [reader && "lecture_reader 的只读课件工具（search_course、read_pages、course_outline、search_history），引用返回的来源时写成 [第N页](source:ID)", web && "内置网络搜索 search_web（只发送必要的关键词）"].filter(Boolean);
+      const note = `本轮可用工具：${allowed.length ? allowed.join("；") : "无，只依据提供的资料回答，不能声称已经搜索或读取了其他页面"}。不要读写文件或运行命令。`;
       const worker = new AgySessionWorker(connection, { system: `${instructions}
 助手要求：${assistant.prompt}
 表达偏好：${assistant.style}
-本轮没有可用工具，只依据提供的资料回答，不能声称已经搜索或读取了其他页面。`, effort: options.effort, ephemeral: options.ephemeral !== false });
+只能使用每轮说明中允许的工具，不要读写文件或运行命令。`, effort: options.effort, ephemeral: options.ephemeral !== false, tools: { web, reader } });
+      const documents = new Set([options.reader?.documentId, ...(options.reader?.documentIds || [])].filter(Boolean) as string[]);
       return { thread: (model: string, threadId?: string) => worker.thread(model, threadId), fork: (model: string, threadId: string) => worker.fork(model, threadId), shutdown: () => worker.shutdown(),
-        run: (threadId: string, text: string, images: string[], onEvent: RuntimeEvent, signal?: AbortSignal, opts: AIOptions & { model?: string } = {}) => worker.run(threadId, text, settings.textOnly ? [] : images, onEvent, signal, { effort: opts.effort ?? options.effort, model: opts.model }) } as unknown as AIWorker;
+        run: (threadId: string, text: string, images: string[], onEvent: RuntimeEvent, signal?: AbortSignal, opts: AIOptions & { model?: string } = {}) => worker.run(threadId, `${note}\n\n${text}`, settings.textOnly ? [] : images, onEvent, signal, { effort: opts.effort ?? options.effort, model: opts.model, onTool: toolEvents(onEvent, documents, name => name === "search_web" ? "网络搜索 · Antigravity" : toolLabels[name] || name) }) } as unknown as AIWorker;
     }
     return connection.protocol === "codex" ? broker ? new BrokerCodex(this.config.store.dir, { ...options, executable: connection.codexPath }, broker) : new Codex(this.config.store.dir, { ...options, executable: connection.codexPath }) : new NativeWorker(this.config, connection, settings, broker);
   }
@@ -71,6 +77,25 @@ function toolDetail(name: string, input: Record<string, unknown>) {
   if (name === "read_web") return String(input.url || "").slice(0, 200);
   return "";
 }
+// The app's read-only course tools as a stdio MCP server, for CLIs that run their own tool loop.
+function readerServer(dir: string, reader: NonNullable<AIOptions["reader"]> & { textOnly?: boolean }, requestId?: string) {
+  return { command: process.execPath, args: ["--import", new URL("../node_modules/tsx/dist/loader.mjs", import.meta.url).href, fileURLToPath(new URL("./reader-tools.ts", import.meta.url)), dir, JSON.stringify(reader)], env: { LECTURE_TOOL_REQUEST: requestId || "" } };
+}
+// Turns a CLI's tool calls and results into activity rows, keeping only sources from the selected documents.
+function toolEvents(onEvent: RuntimeEvent, documents: Set<string>, label: (name: string) => string) {
+  const started = new Map<string, { at: number; activity: ToolActivity }>();
+  return (e: ClaudeToolEvent) => {
+    if (e.type === "call") {
+      const activity: ToolActivity = { id: e.id, kind: toolKind(e.name), title: label(e.name), detail: toolDetail(e.name, e.input), state: "running" };
+      started.set(e.id, { at: Date.now(), activity }); onEvent({ activity }); return;
+    }
+    const call = started.get(e.id); if (!call) return;
+    started.delete(e.id);
+    const sources: Source[] = [];
+    try { for (const s of JSON.parse(e.text).sources || []) if (documents.has(s.documentId) && typeof s.id === "string" && Number.isInteger(s.page) && typeof s.text === "string") sources.push(s); } catch { /* Non-JSON results carry no sources. */ }
+    onEvent({ activity: { ...call.activity, state: e.isError ? "failed" : "completed", detail: e.isError ? e.text.slice(0, 200) || "工具失败" : sources.length ? `返回 ${sources.length} 处来源` : call.activity.detail || "已完成", durationMs: Date.now() - call.at }, ...(sources.length ? { sources } : {}) });
+  };
+}
 // Claude Code runs the tool loop itself; the app only lends it MCP servers and audits each call.
 class ClaudeCodeWorker implements AIWorker {
   constructor(private config: AIConfig, private connection: AIConnection, private options: AIOptions, private settings: AISettings, private broker?: ToolBroker) {}
@@ -87,26 +112,16 @@ class ClaudeCodeWorker implements AIWorker {
     const controller = new AbortController(), stop = () => controller.abort();
     signal.addEventListener("abort", stop, { once: true });
     let proxy: Awaited<ReturnType<typeof serveToolBroker>> | undefined, mcp: { servers: Record<string, unknown>; tools: Record<string, string[]> } | undefined;
-    const documents = new Set([opts.reader?.documentId, ...(opts.reader?.documentIds || [])].filter(Boolean));
-    const started = new Map<string, { name: string; at: number; activity: ToolActivity }>();
+    const documents = new Set([opts.reader?.documentId, ...(opts.reader?.documentIds || [])].filter(Boolean) as string[]);
     try {
       if (toolsAllowed && this.broker?.specs.length) {
         proxy = await serveToolBroker(this.broker, controller.signal);
         mcp = { servers: { lecture_workspace: { type: "http", url: proxy.url, headers: { Authorization: `Bearer ${proxy.token}` } } }, tools: { lecture_workspace: proxy.names } };
       } else if (toolsAllowed && opts.agentTools && opts.reader && assistant.tools.includes("course")) {
-        mcp = { servers: { lecture_reader: { type: "stdio", command: process.execPath, args: ["--import", new URL("../node_modules/tsx/dist/loader.mjs", import.meta.url).href, fileURLToPath(new URL("./reader-tools.ts", import.meta.url)), this.config.store.dir, JSON.stringify({ ...opts.reader, textOnly: this.settings.textOnly })], env: { LECTURE_TOOL_REQUEST: opts.requestId || "" } } }, tools: { lecture_reader: [...readerToolNames] } };
+        mcp = { servers: { lecture_reader: { type: "stdio", ...readerServer(this.config.store.dir, { ...opts.reader, textOnly: this.settings.textOnly }, opts.requestId) } }, tools: { lecture_reader: [...readerToolNames] } };
       }
       const pictures = this.settings.textOnly ? [] : await Promise.all(images.map(async f => `data:image/png;base64,${(await readFile(f)).toString("base64")}`));
-      const onTool = (e: ClaudeToolEvent) => {
-        if (e.type === "call") {
-          const activity: ToolActivity = { id: e.id, kind: toolKind(e.name), title: this.broker?.label?.(e.name) || toolLabels[e.name] || e.name, detail: toolDetail(e.name, e.input), state: "running" };
-          started.set(e.id, { name: e.name, at: Date.now(), activity }); onEvent({ activity }); return;
-        }
-        const call = started.get(e.id); if (!call) return;
-        const sources: Source[] = [];
-        try { for (const s of JSON.parse(e.text).sources || []) if (documents.has(s.documentId) && typeof s.id === "string" && Number.isInteger(s.page) && typeof s.text === "string") sources.push(s); } catch { /* Non-JSON results carry no sources. */ }
-        onEvent({ activity: { ...call.activity, state: e.isError ? "failed" : "completed", detail: e.isError ? e.text.slice(0, 200) || "工具失败" : sources.length ? `返回 ${sources.length} 处来源` : call.activity.detail || "已完成", durationMs: Date.now() - call.at }, ...(sources.length ? { sources } : {}) });
-      };
+      const onTool = toolEvents(onEvent, documents, name => this.broker?.label?.(name) || toolLabels[name] || name);
       const run = { model, effort: opts.effort, signal: controller.signal, content: claudeContent({ messages: [{ role: "user" as const, text, images: pictures }] }), mcp, onTool, onText: (value: string) => onEvent({ text: value }),
         system: `${instructions}\n助手要求：${assistant.prompt}\n表达偏好：${assistant.style}\n只能使用本轮提供的工具。没有网络工具时不能声称已经搜索。` };
       const native = isClaudeSession(threadId);

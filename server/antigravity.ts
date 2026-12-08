@@ -6,7 +6,8 @@ import type { AIConnection, ConnectionStatus } from "../shared/ai.ts";
 import type { AIModel } from "../shared/types.ts";
 import type { ProviderRequest, ProviderResult } from "./ai-provider.ts";
 import type { RuntimeEvent } from "./ai-runtime.ts";
-import { claudeContent } from "./claude-code.ts";
+import { claudeContent, type ClaudeToolEvent } from "./claude-code.ts";
+import { readerToolNames } from "./reader-tools.ts";
 
 // Antigravity's CLI (agy) is driven over the Agent Client Protocol: it takes images, keeps
 // conversations on disk, resumes and forks them, and sends every permission request back to us.
@@ -101,7 +102,37 @@ function failure(text: string) {
 
 export class MissingAgySession extends Error {}
 type Usage = NonNullable<ProviderResult["usage"]>;
-// One `agy acp` process. Every tool call is refused: the app only reads and answers with it.
+
+// What one request may use: Antigravity's own web search, and the app's read-only course tools
+// lent as an MCP server. Files, edits and commands stay off.
+export type AgyTools = { web?: boolean; reader?: { command: string; args: string[]; env: Record<string, string> } };
+const READER = "lecture_reader";
+export function agyMcpServers(tools: AgyTools = {}) {
+  return tools.reader ? [{ name: READER, command: tools.reader.command, args: tools.reader.args, env: Object.entries(tools.reader.env).map(([name, value]) => ({ name, value })) }] : [];
+}
+// agy writes each MCP tool's schema to a JSON file here and reads it before the first call.
+export const agySchemaDir = (server: string, home = os.homedir()) => path.join(home, ".gemini", "antigravity-cli", "mcp", server);
+function within(file: string, dir: string) {
+  const relative = path.relative(path.resolve(dir), path.resolve(file.replace(/^\/(?=[A-Za-z]:)/, "")));
+  return !!relative && !relative.startsWith("..") && !path.isAbsolute(relative);
+}
+// In folders agy trusts, its file reads and edits run without asking, so every tool call is
+// checked as it starts: anything not allowed here stops the request.
+export function agyToolAllowed(call: any, tools: AgyTools = {}, home?: string) {
+  if (call?.name === "search_web" && call.kind === "search") return !!tools.web;
+  if (!tools.reader) return false;
+  if (call?.name === "call_mcp_tool") return call.args?.ServerName === READER && readerToolNames.includes(call.args?.ToolName);
+  const files: string[] = (call?.locations || []).map((l: any) => l?.path).filter((p: unknown) => typeof p === "string");
+  return call?.kind === "read" && files.length > 0 && files.every(f => within(f, agySchemaDir(READER, home)));
+}
+// The tool a call reports to the app; agy's own schema lookups are not shown.
+function agyToolEvent(call: any): { server: string; name: string; input: Record<string, unknown> } | undefined {
+  if (call?.name === "search_web") return { server: "antigravity", name: "search_web", input: call.args || {} };
+  if (call?.name === "call_mcp_tool") return { server: READER, name: String(call.args?.ToolName), input: call.args?.Arguments || {} };
+}
+const agyResultText = (update: any) => (update?.content || []).map((c: any) => c?.content?.type === "text" ? c.content.text : "").join("\n");
+
+// One `agy acp` process. Tool calls outside `tools` are refused or stop the request.
 export class AgyClient {
   private child?: ChildProcessWithoutNullStreams;
   private ready?: Promise<void>;
@@ -110,7 +141,7 @@ export class AgyClient {
   private listeners = new Map<string, (update: any) => void>();
   private loaded = new Set<string>();
   private stderr = "";
-  constructor(private connection: AIConnection, private env?: NodeJS.ProcessEnv) {}
+  constructor(private connection: AIConnection, private env?: NodeJS.ProcessEnv, private tools: AgyTools = {}) {}
   private start() {
     return this.ready ||= (async () => {
       const command = discoverAgyCommand({ executable: this.connection.agyPath, env: this.env });
@@ -145,8 +176,12 @@ export class AgyClient {
       return;
     }
     if (m.method === "session/update") { this.listeners.get(m.params?.sessionId)?.(m.params?.update); return; }
-    // Permission requests are refused outright; file and terminal access are not offered.
-    if (m.method === "session/request_permission") { this.send({ jsonrpc: "2.0", id: m.id, result: { outcome: { outcome: "cancelled" } } }); return; }
+    // Only the allowed tools are approved; file edits, other reads and commands are refused.
+    if (m.method === "session/request_permission") {
+      const allow = agyToolAllowed(m.params?.toolCall, this.tools) && m.params?.options?.some((o: any) => o?.optionId === "allow");
+      this.send({ jsonrpc: "2.0", id: m.id, result: { outcome: allow ? { outcome: "selected", optionId: "allow" } : { outcome: "cancelled" } } });
+      return;
+    }
     if (m.id !== undefined) this.send({ jsonrpc: "2.0", id: m.id, error: { code: -32601, message: "Not supported by this client" } });
   }
   private send(m: unknown) { this.child?.stdin.write(JSON.stringify(m) + "\n"); }
@@ -159,35 +194,43 @@ export class AgyClient {
   }
   async create(system: string) {
     await this.start();
-    const r = await this.request<{ sessionId: string }>("session/new", { cwd: workspace, mcpServers: [], _meta: { antigravity: { systemPrompt: { append: system } } } });
+    const r = await this.request<{ sessionId: string }>("session/new", { cwd: workspace, mcpServers: agyMcpServers(this.tools), _meta: { antigravity: { systemPrompt: { append: system } } } });
     this.loaded.add(r.sessionId);
     return PREFIX + r.sessionId;
   }
   async fork(threadId: string) {
     await this.start();
-    const r = await this.request<{ sessionId: string }>("session/fork", { sessionId: sessionOf(threadId), cwd: workspace, mcpServers: [] }).catch(e => { throw /read session|not found/i.test(e.message) ? new MissingAgySession("上级会话已不在 Antigravity 中") : e; });
+    const r = await this.request<{ sessionId: string }>("session/fork", { sessionId: sessionOf(threadId), cwd: workspace, mcpServers: agyMcpServers(this.tools) }).catch(e => { throw /read session|not found/i.test(e.message) ? new MissingAgySession("上级会话已不在 Antigravity 中") : e; });
     this.loaded.add(r.sessionId);
     return PREFIX + r.sessionId;
   }
   private async open(id: string) {
     if (this.loaded.has(id)) return;
-    await this.request("session/resume", { sessionId: id, cwd: workspace, mcpServers: [] }).catch(e => { throw /read session|not found/i.test(e.message) ? new MissingAgySession("Antigravity 会话不存在") : e; });
+    await this.request("session/resume", { sessionId: id, cwd: workspace, mcpServers: agyMcpServers(this.tools) }).catch(e => { throw /read session|not found/i.test(e.message) ? new MissingAgySession("Antigravity 会话不存在") : e; });
     this.loaded.add(id);
   }
-  async prompt(threadId: string, run: { model: string; effort?: string; content: any[]; signal: AbortSignal; onText?: (text: string) => void; timeoutMs?: number }) {
+  async prompt(threadId: string, run: { model: string; effort?: string; content: any[]; signal: AbortSignal; onText?: (text: string) => void; onTool?: (event: ClaudeToolEvent) => void; timeoutMs?: number }) {
     await this.start();
     const id = sessionOf(threadId);
     await this.open(id);
     await this.request("session/set_model", { sessionId: id, modelId: agyModelId(run.model, run.effort) });
     let text = "", halted = "";
+    const reported = new Set<string>();
     const limit = AbortSignal.timeout(run.timeoutMs ?? 600000);
     const stop = (reason: string) => { if (halted) return; halted = reason; void this.request("session/cancel", { sessionId: id }).catch(() => {}); void this.close(); };
     const onAbort = () => stop(run.signal.aborted ? "已停止" : "模型响应超时，请缩小任务后重试");
     run.signal.addEventListener("abort", onAbort, { once: true }); limit.addEventListener("abort", onAbort, { once: true });
     this.listeners.set(id, update => {
       if (update?.sessionUpdate === "agent_message_chunk" && update.content?.type === "text") { text += update.content.text || ""; run.onText?.(text); }
-      // Reading needs no tools; a built-in tool (files, commands, browser) ends the request.
-      if (update?.sessionUpdate === "tool_call") stop("检测到 Antigravity 调用内置工具，已停止。");
+      if (update?.sessionUpdate === "tool_call") {
+        if (!agyToolAllowed(update, this.tools)) return stop("Antigravity 试图使用本轮未允许的工具（读写文件或运行命令），已停止。");
+        const event = agyToolEvent(update);
+        if (event && update.toolCallId) { reported.add(update.toolCallId); run.onTool?.({ type: "call", id: update.toolCallId, ...event }); }
+      }
+      if (update?.sessionUpdate === "tool_call_update" && reported.has(update.toolCallId) && (update.status === "completed" || update.status === "failed")) {
+        reported.delete(update.toolCallId);
+        run.onTool?.({ type: "result", id: update.toolCallId, isError: update.status === "failed", text: agyResultText(update) });
+      }
     });
     try {
       if (run.signal.aborted) throw Error("已停止");
@@ -245,16 +288,16 @@ export class AgySessionWorker {
   private client: AgyClient;
   private model = "";
   private created: string[] = [];
-  constructor(private connection: AIConnection, private options: { system: string; effort?: string; ephemeral?: boolean; env?: NodeJS.ProcessEnv }) { this.client = new AgyClient(connection, options.env); }
+  constructor(private connection: AIConnection, private options: { system: string; effort?: string; ephemeral?: boolean; env?: NodeJS.ProcessEnv; tools?: AgyTools }) { this.client = new AgyClient(connection, options.env, options.tools); }
   async thread(model: string, threadId?: string) {
     this.model = model;
     if (threadId && isAgySession(threadId)) return threadId;
     const id = await this.client.create(this.options.system); this.created.push(id); return id;
   }
   async fork(model: string, threadId: string) { this.model = model; return this.client.fork(threadId); }
-  async run(threadId: string, text: string, images: string[], onEvent: RuntimeEvent, signal = new AbortController().signal, options: { effort?: string; model?: string } = {}) {
+  async run(threadId: string, text: string, images: string[], onEvent: RuntimeEvent, signal = new AbortController().signal, options: { effort?: string; model?: string; onTool?: (event: ClaudeToolEvent) => void } = {}) {
     const content = [{ type: "text", text }, ...images.map(f => ({ type: "image", mimeType: "image/png", data: readFileSync(f).toString("base64") }))];
-    const r = await this.client.prompt(threadId, { model: options.model || this.model, effort: options.effort ?? this.options.effort, content, signal, onText: value => onEvent({ text: value }) });
+    const r = await this.client.prompt(threadId, { model: options.model || this.model, effort: options.effort ?? this.options.effort, content, signal, onText: value => onEvent({ text: value }), onTool: options.onTool });
     onEvent({ tokenUsage: r.usage });
     return { status: "completed", text: r.text, turnId: "" };
   }
