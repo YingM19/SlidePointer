@@ -175,6 +175,8 @@ test("本地接口：导入、去重、索引、页面图、跨站/越界/跨文
     const setup = await (await get("/api/setup")).json() as any;
     assert.equal(setup.node.ready, true);
     assert.equal(typeof setup.powerpoint, "boolean");
+    assert.equal(typeof setup.keynote, "boolean");
+    assert.equal(setup.mac, process.platform === "darwin");
     const cropped = await (await post("/api/notes", { documentId: scan.id, title: "图表收藏", anchor: { id: randomUUID(), kind: "rectangle", documentId: scan.id, page: 1, rotation: 90, text: "", rect: [0, 0, 150, 150] } })).json() as any;
     assert.match(cropped.anchor.image, /^[a-f0-9-]+-0\.png$/);
     assert.equal((await fetch(origin + "/api/documents/" + scan.id, { method: "DELETE", headers })).status, 200);
