@@ -353,7 +353,12 @@ test("macOS 上 Keynote 优先于 LibreOffice，记录到文档的转换引擎",
 test("Keynote 脚本从参数取路径、包含跳过的幻灯片，并说明自动化权限", () => {
   const script = keynoteExport.join("\n");
   // Paths are passed as argv so quotes or spaces in them cannot change the script.
-  assert.match(script, /POSIX file \(item 1 of argv\)/);
+  assert.match(script, /POSIX file \(item 1 of argv\)\) as alias/);
+  // The alias is made outside `tell` so Keynote's sandbox may read the file.
+  assert.ok(script.indexOf("as alias") < script.indexOf('tell application "Keynote"'));
+  assert.match(script, /set theDoc to open inputFile/);
+  assert.match(script, /if theDoc is missing value then/);
+  assert.match(script, /with timeout of \d+ seconds/);
   assert.match(script, /POSIX file \(item 2 of argv\)/);
   assert.match(script, /skipped slides:true/);
   assert.match(script, /close theDoc saving no/);
@@ -363,6 +368,8 @@ test("Keynote 脚本从参数取路径、包含跳过的幻灯片，并说明自
     keynoteError("execution error: Not authorized to send Apple events to Keynote. (-1743)"),
     /自动化/,
   );
+  assert.match(keynoteError("execution error: Keynote 未能打开该文件 (-2700)"), /兼容引擎/);
+  assert.match(keynoteError("execution error: AppleEvent timed out. (-1712)"), /提示框/);
   assert.equal(keynoteError("其他错误"), "其他错误");
 });
 test("按 bundle id 查找 Keynote，不依赖固定的应用名", async () => {

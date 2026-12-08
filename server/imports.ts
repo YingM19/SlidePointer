@@ -196,14 +196,26 @@ export async function findKeynote(
 }
 /** AppleScript lines that open a presentation in Keynote and export every slide,
  * skipped ones included, to PDF. Paths arrive as `argv`, never inside the script.
+ * The input becomes an alias before it reaches Keynote: a bare POSIX file does not
+ * carry read access into Keynote's sandbox, so `open` returns missing value or
+ * leaves a modal "cannot import" alert that blocks every later Apple Event.
  * Keynote is quit afterwards only when this conversion launched it. */
 export const keynoteExport = [
   "on run argv",
   'set wasRunning to application "Keynote" is running',
+  "set inputFile to (POSIX file (item 1 of argv)) as alias",
   'tell application "Keynote"',
-  "set theDoc to open (POSIX file (item 1 of argv))",
+  "with timeout of 180 seconds",
+  "set theDoc to open inputFile",
+  "end timeout",
+  "if theDoc is missing value then",
+  "if not wasRunning then quit",
+  'error "Keynote 未能打开该文件"',
+  "end if",
   "try",
+  "with timeout of 600 seconds",
   "export theDoc to (POSIX file (item 2 of argv)) as PDF with properties {PDF image quality:Best, skipped slides:true}",
+  "end timeout",
   "on error message number code",
   "close theDoc saving no",
   "if not wasRunning then quit",
@@ -225,6 +237,11 @@ export function keynoteError(message: string) {
   // -1743: the user has not allowed SlidePointer's terminal to control Keynote.
   if (/-1743/.test(message))
     return "未获准控制 Keynote：请在“系统设置 → 隐私与安全性 → 自动化”中，允许运行 SlidePointer 的终端控制 Keynote，然后重试";
+  if (/Keynote 未能打开该文件/.test(message))
+    return "Keynote 未能打开该文件：请确认它能在 Keynote 中正常打开，或改用兼容引擎重试";
+  // -1712: Keynote did not answer in time, usually because an alert is waiting.
+  if (/-1712/.test(message))
+    return "Keynote 长时间无响应：请查看 Keynote 是否弹出了提示框，关闭后重试";
   return message;
 }
 const osascript = (lines: string[], args: string[], signal?: AbortSignal) =>
