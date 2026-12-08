@@ -24,15 +24,20 @@ jobs:
         run: |
           set -o pipefail
           npm test 2>&1 | tee test.log
-      # Failing tests go into the run summary, which is readable without opening the full log.
-      - name: Summarize failing tests
+      # Failing tests become annotations, which the public run page shows without signing in.
+      - name: Report failing tests
         if: failure()
         shell: bash
         run: |
-          {
-            echo "## Failing tests on ${{ matrix.os }}"
-            echo '```'
-            grep -n -A 14 "✖\|not ok\|AssertionError\|Error:" test.log | head -400
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
+          node -e '
+            const lines = require("fs").readFileSync("test.log", "utf8").split("
+");
+            const starts = lines.map((l, i) => /^\s*✖/.test(l) && !/failing tests/.test(l) ? i : -1).filter(i => i >= 0);
+            for (const i of starts.slice(0, 10)) {
+              const block = lines.slice(i, i + 14).join("
+").replace(/%/g, "%25").replace(//g, "").replace(/
+/g, "%0A");
+              console.log("::error title=Failing test (${{ matrix.os }})::" + block);
+            }
+          '
       - run: npm run build:core
