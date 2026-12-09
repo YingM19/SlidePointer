@@ -9,7 +9,7 @@
 - **`启动.cmd` 有本机专用的改动，不要提交**；它必须保持 CRLF 换行。
 - **测试不能调用真实的 Claude Code / Codex / agy 命令行**，要用假的进程或别的协议代替，否则会消耗真实额度。
 - **API 密钥等机密**只通过标准输入传给子进程，不放进命令参数，也不写进日志、提交或 Issue。
-- macOS 适配的背景、改动位置和真机测试清单见 `docs/macos-port.md`（在 `feat/macos` 分支上）。
+- macOS 适配的背景、改动位置、真机验证结果和回归测试清单见 `docs/macos-port.md`。
 
 ## 跨设备协作（Mac ↔ Windows，通过 GitHub Issue）
 
