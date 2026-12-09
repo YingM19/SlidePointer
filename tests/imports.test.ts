@@ -373,16 +373,17 @@ test("Keynote 脚本从参数取路径、包含跳过的幻灯片，并说明自
   assert.equal(keynoteError("其他错误"), "其他错误");
 });
 test("按 bundle id 查找 Keynote，不依赖固定的应用名", async () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "keynote-"));
+  // mdfind prints POSIX paths; forward slashes keep the trash filter meaningful when this runs on Windows CI.
+  const dir = mkdtempSync(path.join(os.tmpdir(), "keynote-")).replace(/\\/g, "/");
   try {
-    const app = path.join(dir, "Keynote Creator Studio.app");
+    const app = `${dir}/Keynote Creator Studio.app`;
     mkdirSync(app);
-    const trashed = path.join(dir, ".Trash", "Keynote.app");
+    const trashed = `${dir}/.Trash/Keynote.app`;
     mkdirSync(trashed, { recursive: true });
     const calls: string[][] = [];
     const found = await findKeynote(async (exe, args) => {
       calls.push([exe, ...args]);
-      return `${trashed}\n${path.join(dir, "missing.app")}\n${app}\n`;
+      return `${trashed}\n${dir}/missing.app\n${app}\n`;
     });
     assert.equal(found, app);
     assert.deepEqual(calls, [["/usr/bin/mdfind", "kMDItemCFBundleIdentifier == 'com.apple.Keynote'"]]);
