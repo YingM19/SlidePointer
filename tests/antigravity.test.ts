@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { AgySessionWorker, agyContent, agyEnv, agyModelId, agyModels, agyStatus, invokeAntigravity, setAgyWorkspace } from "../server/antigravity.ts";
+import { AgySessionWorker, agyContent, agySchemaDir, agyToolAllowed, agyEnv, agyModelId, agyModels, agyStatus, invokeAntigravity, setAgyWorkspace } from "../server/antigravity.ts";
 import type { AIConnection } from "../shared/ai.ts";
 
 // A stand-in for agy: answers ACP over stdio and the few plain subcommands, recording what it got.
@@ -33,7 +33,16 @@ function handle(m) {
   if (m.method === "session/set_model" || m.method === "session/cancel") return reply({});
   if (m.method === "session/prompt") {
     const s = m.params.sessionId;
-    if (mode === "tool") { update(s, { sessionUpdate: "tool_call", toolCallId: "t1", title: "run_command" }); return; }
+    if (mode === "tool") { update(s, { sessionUpdate: "tool_call", toolCallId: "t1", name: "write_file", kind: "edit", locations: [{ path: process.cwd() + "/x.txt" }] }); return; }
+    if (mode === "tools") {
+      const mcp = { toolCallId: "m1", name: "call_mcp_tool", kind: "execute", args: { ServerName: "lecture_reader", ToolName: "search_course", Arguments: { query: "曼彻斯特" } } };
+      update(s, { sessionUpdate: "tool_call", toolCallId: "w1", name: "search_web", kind: "search", args: { query: "RFC 793" } });
+      update(s, { sessionUpdate: "tool_call_update", toolCallId: "w1", name: "search_web", kind: "search", status: "completed", content: [{ type: "content", content: { type: "text", text: "results" } }] });
+      update(s, { sessionUpdate: "tool_call", ...mcp, status: "in_progress" });
+      out({ jsonrpc: "2.0", id: 98, method: "session/request_permission", params: { sessionId: s, toolCall: { ...mcp, status: "pending" }, options: [{ optionId: "allow", kind: "allow_once" }, { optionId: "deny", kind: "reject_once" }] } });
+      const sources = [{ id: "src-24", documentId: "doc-a", page: 24, text: "曼彻斯特编码" }, { id: "src-x", documentId: "other", page: 1, text: "x" }];
+      update(s, { sessionUpdate: "tool_call_update", ...mcp, status: "completed", content: [{ type: "content", content: { type: "text", text: JSON.stringify({ sources }) } }] });
+    }
     if (mode === "permission") out({ jsonrpc: "2.0", id: 99, method: "session/request_permission", params: { sessionId: s, options: [{ optionId: "allow" }] } });
     update(s, { sessionUpdate: "agent_thought_chunk", content: { type: "text", text: "secret" } });
     update(s, { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "你好" } });
@@ -105,8 +114,44 @@ test("reading sessions continue an existing conversation, fork one, and say clea
   } finally { await worker.shutdown(); }
 });
 
+test("only web search, the course tools and their schema files are allowed", () => {
+  const home = path.join(dir, "home"), tools = { web: true, reader: { command: "node", args: [], env: {} } };
+  const schema = path.join(agySchemaDir("lecture_reader", home), "search_course.json");
+  assert.equal(agyToolAllowed({ name: "search_web", kind: "search" }, tools, home), true);
+  assert.equal(agyToolAllowed({ name: "search_web", kind: "search" }, { reader: tools.reader }, home), false, "web search needs 联网");
+  assert.equal(agyToolAllowed({ name: "call_mcp_tool", kind: "execute", args: { ServerName: "lecture_reader", ToolName: "read_pages" } }, tools, home), true);
+  assert.equal(agyToolAllowed({ name: "call_mcp_tool", kind: "execute", args: { ServerName: "other", ToolName: "read_pages" } }, tools, home), false);
+  assert.equal(agyToolAllowed({ name: "call_mcp_tool", kind: "execute", args: { ServerName: "lecture_reader", ToolName: "update_note" } }, tools, home), false);
+  // agy reports paths both as C:\x and /C:/x.
+  assert.equal(agyToolAllowed({ name: "read_file", kind: "read", locations: [{ path: schema }] }, tools, home), true);
+  if (process.platform === "win32") assert.equal(agyToolAllowed({ name: "read_file", kind: "read", locations: [{ path: "/" + schema.replace(/\\/g, "/") }] }, tools, home), true);
+  assert.equal(agyToolAllowed({ name: "read_file", kind: "read", locations: [{ path: path.join(schema, "..", "..", "other", "x.json") }] }, tools, home), false);
+  assert.equal(agyToolAllowed({ name: "read_file", kind: "read", locations: [{ path: path.join(dir, "secret.txt") }] }, tools, home), false);
+  assert.equal(agyToolAllowed({ name: "read_file", kind: "read", locations: [] }, tools, home), false);
+  assert.equal(agyToolAllowed({ name: "write_file", kind: "edit", locations: [{ path: schema }] }, tools, home), false);
+  assert.equal(agyToolAllowed({ name: "run_command", kind: "execute" }, tools, home), false);
+  assert.equal(agyToolAllowed({ name: "read_file", kind: "read", locations: [{ path: schema }] }, { web: true }, home), false, "schema reads only with course tools");
+});
+
+test("allowed tools run with their MCP server, are approved, and are reported with their results", async () => {
+  reset();
+  const tools = { web: true, reader: { command: "node", args: ["reader.ts"], env: { LECTURE_TOOL_REQUEST: "r1" } } };
+  const worker = new AgySessionWorker(connection, { system: "阅读助手", env: env("tools"), tools });
+  const events: any[] = [];
+  try {
+    const thread = await worker.thread("gemini-4-neon", "agy:existing");
+    const r = await worker.run(thread, "问题", [], () => {}, undefined, { onTool: e => events.push(e) });
+    assert.equal(r.text, "你好，世界");
+  } finally { await worker.shutdown(); }
+  assert.deepEqual(entries().find(e => e.method === "session/resume").params.mcpServers, [{ name: "lecture_reader", command: "node", args: ["reader.ts"], env: [{ name: "LECTURE_TOOL_REQUEST", value: "r1" }] }]);
+  assert.deepEqual(entries().find(e => e.reply?.id === 98)?.reply.result, { outcome: { outcome: "selected", optionId: "allow" } });
+  assert.deepEqual(events.map(e => [e.type, e.name || "", e.isError ?? ""]), [["call", "search_web", ""], ["result", "", false], ["call", "search_course", ""], ["result", "", false]]);
+  assert.deepEqual(events[2].input, { query: "曼彻斯特" });
+  assert.match(events[3].text, /src-24/);
+});
+
 test("built-in tools stop the request and permission requests are refused", async () => {
-  await assert.rejects(invokeAntigravity(connection, request(), env("tool")), /调用内置工具，已停止/);
+  await assert.rejects(invokeAntigravity(connection, request(), env("tool")), /未允许的工具/);
   reset();
   await invokeAntigravity(connection, request(), env("permission"));
   assert.deepEqual(entries().find(e => e.reply?.id === 99)?.reply.result, { outcome: { outcome: "cancelled" } });
