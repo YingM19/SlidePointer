@@ -68,7 +68,8 @@ export function resolveCodexCommand(input: string): CodexCommand {
   if (/^\.[cm]?js$/.test(ext)) return { command: process.execPath, args: [file] };
   if (ext && ![".cmd", ".bat", ".ps1"].includes(ext)) throw unsupported;
   const relative = shimEntry.exec(readFileSync(file, "utf8"))?.[1];
-  const entry = relative && path.resolve(path.dirname(file), relative);
+  // .cmd shims separate with backslashes; normalize so the entry resolves on every system.
+  const entry = relative && path.resolve(path.dirname(file), relative.replace(/\\/g, "/"));
   if (!entry || !existsSync(entry)) throw unsupported;
   return { command: process.execPath, args: [entry] };
 }

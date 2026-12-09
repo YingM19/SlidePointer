@@ -30,7 +30,9 @@ function install() {
 for (const name of Object.keys(shims)) test(`npm 包装脚本 ${name} 解析为由当前 Node 启动的真实入口`, () => {
   const { dir, script } = install();
   try {
-    assert.deepEqual(resolveCodexCommand(path.join(dir, name)), { command: process.execPath, args: [script] });
+    // macOS and Linux run the extensionless sh shim directly; Windows cannot, so it is unwrapped there.
+    const direct = name === "codex" && process.platform !== "win32";
+    assert.deepEqual(resolveCodexCommand(path.join(dir, name)), direct ? { command: path.join(dir, name), args: [] } : { command: process.execPath, args: [script] });
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 

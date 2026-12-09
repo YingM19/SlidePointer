@@ -49,7 +49,7 @@ export function LearningGuide({ r, hasSelection, hasNote, onNotes, onClose, onMa
   return <aside className="learning-guide" aria-label="阅读引导"><div className="guide-steps" aria-label={`第 ${step + 1} 步，共 4 步`}>{steps.map((_, i) => <button key={i} aria-current={step === i ? "step" : undefined} onClick={() => setStep(i)}>{i + 1}</button>)}</div><div><strong>{steps[step][0]}</strong><p>{steps[step][1]}</p></div>{step === 3 && <button onClick={onNotes}>打开笔记</button>}<button className="manual-entry-link" onClick={onManual}>使用手册</button><button className="guide-skip" onClick={onClose}>{step === 3 ? "完成引导" : "跳过"}</button></aside>;
 }
 export function ConnectionSetup({ r, onGuide }: { r: Reader; onGuide: () => void }) {
-  const [setup, setSetup] = useState<{ node: { ready: boolean; version: string }; powerpoint: boolean; libreoffice: boolean }>();
+  const [setup, setSetup] = useState<{ node: { ready: boolean; version: string }; mac?: boolean; powerpoint: boolean; keynote?: boolean; libreoffice: boolean }>();
   const [busy, setBusy] = useState(false), [error, setError] = useState("");
   useEffect(() => { api("/setup").then(setSetup).catch(e => setError(e.message)); }, []);
   const refresh = async () => { setBusy(true); setError(""); try { await Promise.all([r.checkAuth(), api("/setup").then(setSetup)]); } catch (e) { setError((e as Error).message); } finally { setBusy(false); } };
@@ -64,10 +64,10 @@ export function ConnectionSetup({ r, onGuide }: { r: Reader; onGuide: () => void
       <div><dt>Node.js</dt><dd>{setup ? `${setup.node.ready ? "可用" : "需要更新"} · ${setup.node.version}` : "检查中…"}</dd></div>
       <div><dt>Codex</dt><dd>{r.auth.version ? `已连接 · ${r.auth.version}` : r.auth.error ? "连接失败，请按上方提示处理" : "检查中…"}</dd></div>
       <div><dt>图像模型</dt><dd>{r.models.length ? `${r.models.filter(m => m.capabilities?.vision === true || !m.capabilities && m.inputModalities?.includes("image")).length} 个已确认支持` : r.auth.authenticated ? r.modelError || "正在读取模型列表…" : "配置连接后检查"}</dd></div>
-      <div><dt>PowerPoint</dt><dd>{setup ? setup.powerpoint ? "已检测到 · 优先转换" : "未检测到" : "检查中…"}</dd></div>
+      {setup?.mac ? <div><dt>Keynote</dt><dd>{setup.keynote ? "已检测到 · 优先转换" : "未检测到"}</dd></div> : <div><dt>PowerPoint</dt><dd>{setup ? setup.powerpoint ? "已检测到 · 优先转换" : "未检测到" : "检查中…"}</dd></div>}
       <div><dt>LibreOffice</dt><dd>{setup ? setup.libreoffice ? "已检测到 · 兼容转换" : "未检测到" : "检查中…"}</dd></div>
     </dl>
-    {setup && !setup.powerpoint && !setup.libreoffice && <p>PDF 可以直接阅读。要打开 PPT/PPTX，请安装 PowerPoint 或 LibreOffice，或先导出 PDF。</p>}
+    {setup && !setup.powerpoint && !setup.keynote && !setup.libreoffice && <p>PDF 可以直接阅读。要打开 PPT/PPTX，请安装 {setup.mac ? "Keynote（App Store 免费）" : "PowerPoint"} 或 LibreOffice，或先导出 PDF。</p>}
     {r.modelError && r.auth.authenticated && <p className="turn-error">{r.modelError}</p>}
     <button onClick={onGuide}>重新打开阅读引导</button>
   </div>;

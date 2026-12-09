@@ -391,7 +391,7 @@ app.get("/api/office", async (_req, res) => {
 });
 app.get("/api/setup", async (_req, res) => {
   const office = await officeCapabilities();
-  res.json({ node: { ready: Number(process.versions.node.split(".")[0]) >= 24, version: process.versions.node }, powerpoint: office.powerpoint, libreoffice: office.libreoffice });
+  res.json({ node: { ready: Number(process.versions.node.split(".")[0]) >= 24, version: process.versions.node }, mac: process.platform === "darwin", powerpoint: office.powerpoint, keynote: office.keynote, libreoffice: office.libreoffice });
 });
 app.post("/api/sample", async (_req, res) => {
   const previous = courses.list().find(c => c.demo);

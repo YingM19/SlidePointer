@@ -1,3 +1,4 @@
+import { isMac, isWindows, killTree, processGroup } from "./platform.ts";
 import { spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
@@ -89,6 +90,7 @@ function processRun(
       windowsHide: true,
       shell: false,
       stdio: ["ignore", "pipe", "pipe"],
+      ...processGroup,
     });
     let out = "",
       err = "";
@@ -101,14 +103,9 @@ function processRun(
           writeFileSync(cancellationFile, "cancel");
         } catch {}
         abortTimer = setTimeout(() => child.kill(), 15000);
-      } else if (process.platform === "win32" && signal && child.pid) {
+      } else if (signal) {
         // LibreOffice owns an isolated profile and its entire child process tree.
-        const killer = spawn(
-          "taskkill.exe",
-          ["/PID", String(child.pid), "/T", "/F"],
-          { windowsHide: true, stdio: "ignore" },
-        );
-        killer.on("error", () => child.kill());
+        killTree(child);
       } else child.kill();
     };
     signal?.addEventListener("abort", abort, { once: true });
@@ -157,17 +154,102 @@ export async function officeCapabilities() {
     process.env.LECTURE_LIBREOFFICE_PATH,
     "C:/Program Files/LibreOffice/program/soffice.com",
     "C:/Program Files (x86)/LibreOffice/program/soffice.com",
+    // macOS (the official installer and Homebrew cask both use /Applications) and Linux.
+    "/Applications/LibreOffice.app/Contents/MacOS/soffice",
+    "/opt/homebrew/bin/soffice",
+    "/usr/local/bin/soffice",
+    "/usr/bin/soffice",
   ])
     if (p && existsSync(p)) {
       libreoffice = p;
       break;
     }
   return {
-    powerpoint: !!powerpoint && existsSync(powerpoint),
+    // PowerPoint is driven over Windows COM and Keynote over macOS Apple Events;
+    // LibreOffice is the fallback on every system.
+    powerpoint: isWindows && !!powerpoint && existsSync(powerpoint),
+    keynote: isMac && !!(await findKeynote()),
     libreoffice: !!libreoffice,
     libreofficePath: libreoffice,
   };
 }
+
+/** Keynote's bundle name varies (e.g. "Keynote Creator Studio.app"), so look it up
+ * by bundle id through Spotlight, then fall back to the known install paths. */
+export async function findKeynote(
+  run: (exe: string, args: string[]) => Promise<string> = processRun,
+) {
+  try {
+    const found = (
+      await run("/usr/bin/mdfind", ["kMDItemCFBundleIdentifier == 'com.apple.Keynote'"])
+    )
+      .split("\n")
+      .map((p) => p.trim())
+      .find((p) => p.endsWith(".app") && !p.includes("/.Trash/") && existsSync(p));
+    if (found) return found;
+  } catch {}
+  return (
+    ["/Applications/Keynote.app", "/Applications/Keynote Creator Studio.app"].find((p) =>
+      existsSync(p),
+    ) || ""
+  );
+}
+/** AppleScript lines that open a presentation in Keynote and export every slide,
+ * skipped ones included, to PDF. Paths arrive as `argv`, never inside the script.
+ * The input becomes an alias before it reaches Keynote: a bare POSIX file does not
+ * carry read access into Keynote's sandbox, so `open` returns missing value or
+ * leaves a modal "cannot import" alert that blocks every later Apple Event.
+ * Keynote is quit afterwards only when this conversion launched it. */
+export const keynoteExport = [
+  "on run argv",
+  'set wasRunning to application "Keynote" is running',
+  "set inputFile to (POSIX file (item 1 of argv)) as alias",
+  'tell application "Keynote"',
+  "with timeout of 180 seconds",
+  "set theDoc to open inputFile",
+  "end timeout",
+  "if theDoc is missing value then",
+  "if not wasRunning then quit",
+  'error "Keynote 未能打开该文件"',
+  "end if",
+  "try",
+  "with timeout of 600 seconds",
+  "export theDoc to (POSIX file (item 2 of argv)) as PDF with properties {PDF image quality:Best, skipped slides:true}",
+  "end timeout",
+  "on error message number code",
+  "close theDoc saving no",
+  "if not wasRunning then quit",
+  "error message number code",
+  "end try",
+  "close theDoc saving no",
+  "if not wasRunning then quit",
+  "end tell",
+  "end run",
+];
+/** Closes, without saving, the document a cancelled conversion left open. The
+ * original is stored as `<hash>.<ext>`, so its name identifies our copy only. */
+export const keynoteClose = [
+  "on run argv",
+  'if application "Keynote" is running then tell application "Keynote" to close (every document whose name starts with (item 1 of argv)) saving no',
+  "end run",
+];
+export function keynoteError(message: string) {
+  // -1743: the user has not allowed SlidePointer's terminal to control Keynote.
+  if (/-1743/.test(message))
+    return "未获准控制 Keynote：请在“系统设置 → 隐私与安全性 → 自动化”中，允许运行 SlidePointer 的终端控制 Keynote，然后重试";
+  if (/Keynote 未能打开该文件/.test(message))
+    return "Keynote 未能打开该文件：请确认它能在 Keynote 中正常打开，或改用兼容引擎重试";
+  // -1712: Keynote did not answer in time, usually because an alert is waiting.
+  if (/-1712/.test(message))
+    return "Keynote 长时间无响应：请查看 Keynote 是否弹出了提示框，关闭后重试";
+  return message;
+}
+const osascript = (lines: string[], args: string[], signal?: AbortSignal) =>
+  processRun(
+    "/usr/bin/osascript",
+    [...lines.flatMap((line) => ["-e", line]), ...args],
+    signal,
+  );
 
 export async function convertOffice(
   input: string,
@@ -205,6 +287,18 @@ export async function convertOffice(
       .split(/\r?\n/)
       .findLast((x) => x.startsWith("{"));
     return result ? JSON.parse(result).pages : undefined;
+  }
+  if (engine === "keynote") {
+    try {
+      await osascript(keynoteExport, [input, output], signal);
+    } catch (e) {
+      // Killing osascript does not stop Keynote, so close our copy explicitly.
+      if (signal.aborted)
+        await osascript(keynoteClose, [path.parse(input).name]).catch(() => {});
+      else throw Error(keynoteError((e as Error).message));
+      throw e;
+    }
+    return undefined;
   }
   const capabilities = await officeCapabilities();
   if (!capabilities.libreofficePath) throw Error("未找到 LibreOffice");
@@ -353,12 +447,14 @@ export class ImportManager {
           : job.engine ||
             (engines.powerpoint
               ? "powerpoint"
-              : engines.libreoffice
-                ? "libreoffice"
-                : undefined);
+              : engines.keynote
+                ? "keynote"
+                : engines.libreoffice
+                  ? "libreoffice"
+                  : undefined);
       if (!engine || (engine !== "pdf" && !engines[engine]))
         throw Error(
-          "未找到可用的本地转换程序，请安装 PowerPoint 或 LibreOffice 后重试",
+          `未找到可用的本地转换程序，请安装 ${isMac ? "Keynote" : "PowerPoint"} 或 LibreOffice 后重试`,
         );
       job = this.save({ ...job, engine, state: "processing" });
       const input = path.join(

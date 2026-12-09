@@ -1,7 +1,6 @@
+import { pickFolder } from "./platform.ts";
 import type { Express } from "express";
 import { randomUUID } from "node:crypto";
-import { spawn } from "node:child_process";
-import { fileURLToPath } from "node:url";
 import { writeFile, unlink } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
@@ -237,33 +236,10 @@ export function powerRoutes(
   const grants = new Map<string, { root: string; expires: number }>();
   let choosing = false;
   app.post("/api/folders/pick", async (_req, res) => {
-    if (process.platform !== "win32")
-      throw Error("目录选择器仅支持当前 Windows 桌面版");
     if (choosing) throw Error("目录选择器已打开");
     choosing = true;
     try {
-      const root = await new Promise<string>((resolve, reject) => {
-        const child = spawn(
-          "powershell.exe",
-          [
-            "-NoProfile",
-            "-STA",
-            "-ExecutionPolicy",
-            "Bypass",
-            "-File",
-            fileURLToPath(new URL("./folder-picker.ps1", import.meta.url)),
-          ],
-          { windowsHide: true, stdio: ["ignore", "pipe", "pipe"] },
-        );
-        let out = "";
-        child.stdout.on("data", (b) => (out += b.toString("utf8")));
-        child.on("error", reject);
-        child.on("close", (code) =>
-          code === 0
-            ? resolve(out.trim())
-            : reject(Error("无法打开目录选择器")),
-        );
-      });
+      const root = await pickFolder();
       const grantId = root ? randomUUID() : undefined;
       if (grantId)
         grants.set(grantId, { root, expires: Date.now() + 15 * 60000 });

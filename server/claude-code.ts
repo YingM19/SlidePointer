@@ -1,3 +1,4 @@
+import { killTree, processGroup } from "./platform.ts";
 import { spawn, execFile } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import { writeFile, unlink } from "node:fs/promises";
@@ -34,7 +35,8 @@ export function resolveClaudeCommand(input: string): ClaudeCommand {
   if (/^\.[cm]?js$/.test(ext)) return { command: process.execPath, args: [file] };
   if (![".cmd", ".bat", ".ps1"].includes(ext)) throw Error(`无法启动 ${path.basename(file)}。请填写 claude.exe 或 npm 生成的 claude.cmd。`);
   const relative = shimEntry.exec(readFileSync(file, "utf8"))?.[1];
-  const entry = relative && path.resolve(path.dirname(file), relative);
+  // .cmd shims separate with backslashes; normalize so the entry resolves on every system.
+  const entry = relative && path.resolve(path.dirname(file), relative.replace(/\\/g, "/"));
   if (!entry || !existsSync(entry)) throw Error(`无法从 ${path.basename(file)} 找到 Claude Code 程序，请重新安装或填写 claude.exe 路径。`);
   return resolveClaudeCommand(entry);
 }
@@ -85,12 +87,6 @@ export function claudeContent(req: Pick<ProviderRequest, "messages" | "images">)
   return content;
 }
 
-function killTree(pid: number | undefined, fallback: () => void) {
-  if (process.platform === "win32" && pid) {
-    const killer = spawn("taskkill.exe", ["/PID", String(pid), "/T", "/F"], { windowsHide: true, stdio: "ignore" });
-    killer.on("error", fallback);
-  } else fallback();
-}
 function failure(result: any, stderr: string) {
   const text = `${typeof result?.result === "string" ? result.result : ""}\n${stderr}`;
   const status = result?.api_error_status;
@@ -150,14 +146,14 @@ export async function runClaude(connection: AIConnection, run: ClaudeRun, option
   type Outcome = { text: string; usage: NonNullable<ProviderResult["usage"]>; turnId: string };
   try {
     return await new Promise<Outcome>((resolve, reject) => {
-      const child = spawn(command.command, args, { cwd: workspace, env: claudeEnv(options.env), windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
+      const child = spawn(command.command, args, { cwd: workspace, env: claudeEnv(options.env), windowsHide: true, stdio: ["pipe", "pipe", "pipe"], ...processGroup });
       let buffer = "", stderr = "", text = "", result: any, settled = false, calls = 0, turnId = "";
       const finish = (error?: string | Error, value?: Outcome) => {
         if (settled) return; settled = true;
         run.signal.removeEventListener("abort", stop); limit.removeEventListener("abort", stop);
         if (error) reject(typeof error === "string" ? Error(error) : error); else resolve(value!);
       };
-      const halt = (message: string) => { killTree(child.pid, () => child.kill()); finish(message); };
+      const halt = (message: string) => { killTree(child); finish(message); };
       const stop = () => halt(run.signal.aborted ? "已停止" : "模型响应超时，请缩小任务后重试");
       if (run.signal.aborted) return stop();
       run.signal.addEventListener("abort", stop, { once: true }); limit.addEventListener("abort", stop, { once: true });
