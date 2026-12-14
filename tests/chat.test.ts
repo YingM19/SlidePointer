@@ -359,6 +359,29 @@ test("只读课件工具遵守页码范围，真实图像读取不允许任意�
   }
 });
 
+test("课件工具参数写错时给出可读的用法，超出范围时写明可读页码，多页分批读取", async () => {
+  const f = fixture();
+  const tools = new ReadTools(f.dir, { documentId: f.doc.id, page: 1, scope: "nearby", extraPages: [], textOnly: true });
+  const read = async (args: unknown) => JSON.parse(((await tools.call("read_pages", args)).content[0] as any).text);
+  try {
+    for (const p of [1, 2, 3, 5]) f.store.page(f.doc.id, p, `第${p}页正文`);
+    await assert.rejects(tools.call("read_pages", {}), (e: Error) => /缺少 pages/.test(e.message) && /正确用法：\{"pages": \[10, 11\]/.test(e.message) && !/"code"/.test(e.message));
+    await assert.rejects(tools.call("read_pages", { pages: [1], path: "C:/Users" }), /不支持参数 path/);
+    await assert.rejects(tools.call("search_course", {}), /缺少 query/);
+    assert.deepEqual((await read({ page: 2 })).sources.map((s: any) => s.page), [2]);
+    const batch = await read({ pages: [1, 2, 3] });
+    assert.deepEqual(batch.sources.map((s: any) => s.page), [1, 2]);
+    assert.match(batch.note, /再调用 read_pages 读取第 3 页/);
+    await assert.rejects(tools.call("read_pages", { pages: [5] }), /第 5 页超出当前提问范围，当前只能读取第 1–3 页/);
+    const partial = await read({ pages: [2, 5] });
+    assert.deepEqual(partial.sources.map((s: any) => s.page), [2]);
+    assert.match(partial.note, /第 5 页超出当前提问范围（当前只能读取第 1–3 页），已跳过/);
+  } finally {
+    tools.close();
+    f.close();
+  }
+});
+
 test("保存的探索历史创建分支时仅携带目标之前的记录", async () => {
   const f = fixture();
   try {
