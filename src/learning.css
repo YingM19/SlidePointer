@@ -93,6 +93,8 @@ input, textarea, select { border-color: #d4d8cf; background: var(--paper); }
 .note-mode-switch { display: flex; gap: 4px; align-items: center; border-bottom: 1px solid var(--line); padding: 8px 0 10px; margin-bottom: 12px; }
 .note-mode-switch button { font-size: 12px; padding: 4px 7px; }
 .note-mode-switch button[aria-pressed=true] { background: #eee8de; color: var(--accent); }
+.note-ai-draft { display: inline-flex; align-items: center; gap: 2px; }
+.note-ai-draft select { font-size: 12px; padding: 3px 4px; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: inherit; }
 .note-mode-switch span { font-size: 10px; color: var(--muted); margin-left: auto; }
 .note-body { flex: 1 0 240px; width: 100%; min-height: 220px; resize: vertical; background: transparent; border: 0; border-radius: 0; padding: 4px 0; font-size: 16px; line-height: 1.75; }
 .note-preview { flex: 1 0 auto; min-height: 220px; }

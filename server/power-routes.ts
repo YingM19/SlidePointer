@@ -387,7 +387,7 @@ export function powerRoutes(
   app.post("/api/notes/:id/restore", (req, res) => res.json(notes.restore(req.params.id)));
   // Returns an AI first draft for a note without saving it; the editor saves it like any edit.
   app.post("/api/notes/:id/draft", async (req, res) => {
-    const body = z.object({ documentId: documentId.optional(), page: z.number().int().positive().optional() }).and(aiSettingsSchema).parse(req.body || {});
+    const body = z.object({ documentId: documentId.optional(), page: z.number().int().positive().optional(), scope: z.enum(["page", "section", "document"]).optional() }).and(aiSettingsSchema).parse(req.body || {});
     const note = store.get<LearningNote>("note", req.params.id);
     if (!note || note.deletedAt) throw Error("笔记不存在或已删除");
     if (!services.generateNote) throw Error("当前没有可用的 AI 生成服务");
@@ -396,7 +396,7 @@ export function powerRoutes(
     const resolved = services.resolveSettings ? await services.resolveSettings(aiSettingsSchema.parse(body)) : aiSettingsSchema.parse(body);
     // Notes keep their own format, so the Q&A assistant's prompt is not added.
     const settings = { ...resolved, assistantId: undefined, assistantSnapshot: undefined };
-    res.json(await draftNote(store, note, { documentId: body.documentId, page: body.page }, services.generateNote, settings, controller.signal));
+    res.json(await draftNote(store, note, { documentId: body.documentId, page: body.page, scope: body.scope }, services.generateNote, settings, controller.signal));
   });
   app.delete("/api/notes/:id", (req, res) => {
     res.json(notes.remove(req.params.id));

@@ -59,6 +59,30 @@ test("起草失败或范围不对时报错，不返回空笔记", async () => {
     await assert.rejects(draftNote(f.store, f.note(), { documentId: f.doc.id, page: 9 }, f.generate, {}, signal), /页码超出/);
     await assert.rejects(draftNote(f.store, f.note({ documentId: "b".repeat(64) }), { documentId: f.doc.id, page: 1 }, f.generate, {}, signal), /不属于/);
     await assert.rejects(draftNote(f.store, f.note(), { documentId: f.doc.id, page: 1 }, async () => ({ text: "## 只有标题" }), {}, signal), /没有返回笔记内容/);
+    await assert.rejects(draftNote(f.store, f.note(), { documentId: f.doc.id, page: 1, scope: "section" }, f.generate, {}, signal), /还没有做过章节整理/);
+  } finally { f.close(); }
+});
+
+test("按小节起草用整理时的小节划分，整份课件优先用逐页阅读记录，均不附页面图像", async () => {
+  const f = fixture();
+  try {
+    const signal = new AbortController().signal;
+    f.store.put("knowledgeSession", { id: "old", documentId: f.doc.id, createdAt: "2026-01-01T00:00:00.000Z" });
+    f.store.put("knowledgeBatchPlan", { id: "old", batches: [], sections: [{ title: "旧划分", start: 1, end: 3 }] });
+    f.store.put("knowledgeSession", { id: "new", documentId: f.doc.id, createdAt: "2026-02-01T00:00:00.000Z" });
+    f.store.put("knowledgeBatchPlan", { id: "new", batches: [], sections: [{ title: "5.1 概述", start: 1, end: 1 }, { title: "5.6 银行家算法", start: 2, end: 3 }] });
+    const note = f.note({ anchor: { id: "s", kind: "text", documentId: f.doc.id, page: 2, rotation: 0, text: "" } });
+    const section = await draftNote(f.store, note, { scope: "section" }, f.generate, {}, signal);
+    assert.match(f.calls[0].prompt, /覆盖小节「5\.6 银行家算法」/);
+    assert.match(f.calls[0].prompt, /【第2页】银行家算法正文/);
+    assert.doesNotMatch(f.calls[0].prompt, /第一页正文/);
+    assert.equal(f.calls[0].page, undefined);
+    assert.match(section.text, /\*范围：第5章\.pdf · 5\.6 银行家算法（第 2–3 页）\*$/);
+    f.store.put("knowledge", { id: "k", courseId: "c", documentIds: [f.doc.id], state: "completed", updatedAt: "2026-02-02T00:00:00.000Z", pages: [1, 2, 3].map(page => ({ documentId: f.doc.id, page, state: "completed", summary: `第${page}页的阅读要点` })) });
+    const whole = await draftNote(f.store, note, { scope: "document" }, f.generate, {}, signal);
+    assert.match(f.calls[1].prompt, /覆盖整份课件/);
+    assert.match(f.calls[1].prompt, /逐页阅读这份课件时记下的要点[\s\S]*【第3页】第3页的阅读要点/);
+    assert.match(whole.text, /范围：第5章\.pdf · 整份课件（共 3 页）/);
   } finally { f.close(); }
 });
 
