@@ -4,6 +4,7 @@ import {
   WheelPager,
   wheelZoom,
   readingShortcut,
+  isShortcutMenu,
   type WheelSample,
 } from "../src/readingInteractions.ts";
 
@@ -172,4 +173,9 @@ test("holding an arrow or Page key keeps paging; other keys do not repeat", () =
   for (const [k, action] of [["ArrowRight", "next"], ["PageDown", "next"], ["ArrowLeft", "previous"], ["PageUp", "previous"], ["ArrowDown", "down"]])
     assert.equal(readingShortcut(key(k, { repeat: true }), context), action);
   for (const k of ["b", "+", "Home"]) assert.equal(readingShortcut(key(k, { repeat: true }), context), undefined);
+});
+
+test("只有弹出菜单展开时暂停翻页快捷键，回答里的查阅过程等折叠框不算", () => {
+  for (const name of ["popover", "popover chat-more", "reading-window-switcher"]) assert.equal(isShortcutMenu(name), true, name);
+  for (const name of ["tool-activity", "ai-context-snapshot", "research-steps", "popover-like", ""]) assert.equal(isShortcutMenu(name), false, name);
 });

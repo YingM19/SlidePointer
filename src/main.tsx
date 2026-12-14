@@ -10,6 +10,7 @@ import { MaterialsWorkspace } from "./MaterialsWorkspace.tsx";
 import { HistoryWorkspace } from "./HistoryWorkspace.tsx";
 import { CreateCourse } from "./CreateCourse.tsx";
 import {
+  isShortcutMenu,
   readingShortcut,
   shortcutHelp,
   type ReadingAction,
@@ -311,10 +312,10 @@ function App() {
           !(narrow && mobileChat),
         blocked:
           !!target.closest(
-            'input,textarea,select,[contenteditable]:not([contenteditable="false"]),[role=dialog],[role=menu],details[open]',
+            'input,textarea,select,[contenteditable]:not([contenteditable="false"]),[role=dialog],[role=menu]',
           ) ||
           !!document.querySelector('[aria-modal="true"],.pointer-menu') ||
-          openDetails.length > 0 ||
+          openDetails.some((el) => isShortcutMenu(el.className)) ||
           navOverlay,
         pageFocused,
         singleKeys,
