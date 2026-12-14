@@ -77,7 +77,7 @@ export interface AIUsage {
   connectionId: string;
   model: string;
   taskId?: string;
-  taskKind: "chat" | "reading" | "knowledge" | "mindmap" | "research" | "comparison" | "test";
+  taskKind: "chat" | "reading" | "knowledge" | "mindmap" | "note" | "research" | "comparison" | "test";
   input?: number;
   output?: number;
   total?: number;

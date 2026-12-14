@@ -11,6 +11,8 @@ import type { KnowledgeService } from "./knowledge.ts";
 import type { Lifecycle } from "./lifecycle.ts";
 import type { MindMapService, MindMapTarget } from "./mind-maps.ts";
 import { NotesService, type NoteInput } from "./notes.ts";
+import { draftNote, type NoteGenerator } from "./note-draft.ts";
+import type { LearningNote } from "../shared/types.ts";
 import { resolveReadingSeed } from "./knowledge-sessions.ts";
 import {
   type Conversation,
@@ -76,6 +78,7 @@ export function powerRoutes(
     mindMaps: MindMapService;
     lifecycle: Lifecycle;
     resolveSettings?: (settings: AISettings, vision?: boolean) => Promise<AISettings>;
+    generateNote?: NoteGenerator;
     render: (
       id: string,
       page: number,
@@ -382,6 +385,19 @@ export function powerRoutes(
   app.post("/api/notes", async (req, res) => res.json(await createNote(noteSchema.parse(req.body))));
   app.patch("/api/notes/:id", (req, res) => res.json(notes.edit(req.params.id, z.object({ title: z.string().max(200).optional(), text: z.string().max(200000).optional(), version: z.number().int().positive() }).parse(req.body))));
   app.post("/api/notes/:id/restore", (req, res) => res.json(notes.restore(req.params.id)));
+  // Returns an AI first draft for a note without saving it; the editor saves it like any edit.
+  app.post("/api/notes/:id/draft", async (req, res) => {
+    const body = z.object({ documentId: documentId.optional(), page: z.number().int().positive().optional(), scope: z.enum(["page", "section", "document"]).optional(), style: z.enum(["qa", "summary"]).optional() }).and(aiSettingsSchema).parse(req.body || {});
+    const note = store.get<LearningNote>("note", req.params.id);
+    if (!note || note.deletedAt) throw Error("笔记不存在或已删除");
+    if (!services.generateNote) throw Error("当前没有可用的 AI 生成服务");
+    const controller = new AbortController();
+    res.on("close", () => { if (!res.writableEnded) controller.abort(); });
+    const resolved = services.resolveSettings ? await services.resolveSettings(aiSettingsSchema.parse(body)) : aiSettingsSchema.parse(body);
+    // Notes keep their own format, so the Q&A assistant's prompt is not added.
+    const settings = { ...resolved, assistantId: undefined, assistantSnapshot: undefined };
+    res.json(await draftNote(store, note, { documentId: body.documentId, page: body.page, scope: body.scope, style: body.style }, services.generateNote, settings, controller.signal));
+  });
   app.delete("/api/notes/:id", (req, res) => {
     res.json(notes.remove(req.params.id));
   });

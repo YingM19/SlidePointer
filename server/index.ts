@@ -277,7 +277,7 @@ async function generateLearningContent(
     settings: AISettings;
     signal: AbortSignal;
   },
-  taskKind: "knowledge" | "mindmap",
+  taskKind: "knowledge" | "mindmap" | "note",
 ) {
     const started = Date.now();
     let usage: { input: number; output: number; total: number } | undefined;
@@ -368,6 +368,7 @@ powerRoutes(app, {
   render: (id, page, rotation, rect) =>
     render(pdfPath(id), page, rotation, rect),
   notify,
+  generateNote: (input) => generateLearningContent(input, "note"),
 });
 app.get("/api/reading/events", (req, res) => {
   res.setHeader("Content-Type", "text/event-stream");
