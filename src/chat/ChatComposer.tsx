@@ -13,6 +13,7 @@ import { ModelList, AssistantSelect, ProfileButtons, effortLabel } from "../AICo
 import { currentModel, defaultEffort, modelEfforts } from "../../shared/ai.ts";
 import { applyChatFont, chatFontSizes, readChatFont, saveChatFont, type ChatFont } from "../chatFont.ts";
 
+const collapsedKey = "lecture-composer-collapsed";
 const scopeInfo = {
   page: ["当前页", "整页图像、选区及附加页面"],
   nearby: ["附近页", "当前页及前后各两页的文字"],
@@ -94,7 +95,8 @@ function Popup({
 export function ChatComposer({ r }: { r: Reader }) {
   const [menu, setMenu] = useState(""),
     [composing, setComposing] = useState(false),
-    [chatFont, setChatFont] = useState(() => readChatFont());
+    [chatFont, setChatFont] = useState(() => readChatFont()),
+    [collapsed, setCollapsedState] = useState(() => localStorage.getItem(collapsedKey) === "1");
   const compositionEnded = useRef(0);
   const data = r.chatDraft,
     draft = r.draft;
@@ -102,6 +104,25 @@ export function ChatComposer({ r }: { r: Reader }) {
   const modelValue = { ...data, connectionId: data.connectionId || r.conversation?.connectionId || r.ai.config?.preferences.defaultConnectionId, model: data.model || (!data.connectionId || data.connectionId === r.conversation?.connectionId ? r.conversation?.model : undefined) };
   const selected = currentModel(models, data, r.conversation, r.ai.config?.preferences.defaultConnectionId);
   const effort = data.reasoningEffort || defaultEffort(selected);
+  const setCollapsed = (value: boolean) => {
+    setCollapsedState(value);
+    localStorage.setItem(collapsedKey, value ? "1" : "0");
+  };
+  // Anything that puts content into the question (a selection, editing or replying to an answer, a
+  // starter prompt) opens the composer again; requests that only focus the input open it through onFocus.
+  const lastQuestion = useRef({ conversationId: r.conversationId, question: r.question });
+  useEffect(() => {
+    const before = lastQuestion.current;
+    lastQuestion.current = { conversationId: r.conversationId, question: r.question };
+    if (collapsed && before.conversationId === r.conversationId && before.question !== r.question) setCollapsed(false);
+  }, [r.question, r.conversationId]);
+  const context = `${data.selections?.length || 0}:${data.editTurnId || ""}:${data.replyTurnId || ""}:${draft?.selectedText ? 1 : 0}:${draft?.rect ? 1 : 0}`;
+  const lastContext = useRef(context);
+  useEffect(() => {
+    const before = lastContext.current;
+    lastContext.current = context;
+    if (before !== context && context !== "0::::0:0" && collapsed) setCollapsed(false);
+  }, [context]);
   const openMenu = (name: string) =>
     setMenu((old) => (old === name ? "" : name));
   useEffect(() => {
@@ -113,7 +134,7 @@ export function ChatComposer({ r }: { r: Reader }) {
       el.style.height = "0px";
       el.style.height = Math.max(60, Math.min(208, el.scrollHeight)) + "px";
     }
-  }, [r.question, r.conversationId]);
+  }, [r.question, r.conversationId, collapsed]);
   if (r.conversation?.archived)
     return (
       <div className="archived-composer">
@@ -130,8 +151,54 @@ export function ChatComposer({ r }: { r: Reader }) {
         </button>
       </div>
     );
+  const preview = r.question.trim().replace(/\s+/g, " ");
   return (
-    <div className="composer-v2">
+    <div className={`composer-v2${collapsed ? " collapsed" : ""}`}>
+      {collapsed ? (
+        <div className="composer-collapsed-bar">
+          <button
+            className="composer-expand"
+            title="展开提问框"
+            aria-label="展开提问框"
+            onClick={() => {
+              setCollapsed(false);
+              r.input.current?.focus();
+            }}
+          >
+            <span className={preview ? "composer-draft-preview" : undefined}>{preview || "提问…"}</span>
+            {draft && <small>第 {draft.page} 页</small>}
+            {selected?.displayName && <small>{selected.displayName}</small>}
+            <Icon name="down" size={13} />
+          </button>
+          {r.active && (
+            <button
+              className="chat-stop"
+              title="停止生成"
+              aria-label="停止生成"
+              onClick={() =>
+                r.guard(() =>
+                  api(`/turns/${r.active!.id}/stop`, { method: "POST" }),
+                )
+              }
+            >
+              <Icon name="stop" size={16} />
+            </button>
+          )}
+        </div>
+      ) : (
+        <button
+          className="composer-collapse"
+          title="收起提问框"
+          aria-label="收起提问框"
+          onClick={() => {
+            setMenu("");
+            setCollapsed(true);
+            r.input.current?.blur();
+          }}
+        >
+          <Icon name="down" size={14} />
+        </button>
+      )}
       {!!data.selections?.length && (
         <div className="reference-cards">
           {data.selections.map((ref) => (
@@ -303,6 +370,9 @@ export function ChatComposer({ r }: { r: Reader }) {
           value={r.question}
           maxLength={6000}
           onChange={(e) => r.setQuestion(e.target.value)}
+          onFocus={() => {
+            if (collapsed) setCollapsed(false);
+          }}
           onCompositionStart={() => setComposing(true)}
           onCompositionEnd={() => {
             setComposing(false);

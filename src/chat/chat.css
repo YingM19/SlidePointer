@@ -597,6 +597,77 @@
   background: #fff;
   max-height: 55%;
 }
+/* Collapsing keeps the textarea mounted and focusable (visually hidden), so anything that focuses it
+   to add a question opens the composer again. */
+.composer-v2.collapsed {
+  padding: 6px 14px;
+}
+.composer-v2.collapsed > :not(.composer-collapsed-bar):not(.composer-box) {
+  display: none;
+}
+.composer-v2.collapsed .composer-box {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  border: 0;
+  opacity: 0;
+}
+.composer-v2:not(.collapsed) > :first-child + * {
+  margin-right: 22px;
+}
+.composer-collapse {
+  position: absolute;
+  top: 6px;
+  right: 10px;
+  z-index: 1;
+  padding: 3px;
+  color: #9a9a9a;
+}
+.composer-collapse:hover {
+  color: var(--accent);
+}
+.composer-collapsed-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.composer-expand {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border: 1px solid #d2d2d2;
+  border-radius: var(--radius);
+  color: #929292;
+  font-size: 13px;
+  text-align: left;
+}
+.composer-expand:hover {
+  border-color: #ba775f;
+}
+.composer-expand > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.composer-expand > .composer-draft-preview {
+  color: #4e4e4e;
+}
+.composer-expand > small {
+  flex: none;
+  font-size: 12px;
+  color: #8a8a8a;
+}
+.composer-expand > svg {
+  flex: none;
+  transform: rotate(180deg);
+}
 .draft-context {
   display: flex;
   align-items: center;
