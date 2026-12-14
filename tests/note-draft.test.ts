@@ -91,6 +91,13 @@ test("按小节起草用整理时的小节划分，整份课件优先用逐页�
     assert.match(f.calls[1].prompt, /逐页阅读这份课件时记下的要点[\s\S]*【第3页】第3页的阅读要点/);
     assert.match(f.calls[1].prompt, /照抄小节名和页码[\s\S]*- 5\.1 概述（第 1–1 页）\n- 5\.6 银行家算法（第 2–3 页）/);
     assert.match(whole.text, /^> 范围：第5章\.pdf · 整份课件（共 3 页）/);
+    await draftNote(f.store, note, { scope: "section", style: "summary" }, f.generate, {}, signal);
+    assert.match(f.calls[2].prompt, /知识汇总笔记/);
+    assert.match(f.calls[2].prompt, /\*\*概念：\*\* 必写[\s\S]*三类都是可选的[\s\S]*\*\*对比：\*\*/);
+    assert.match(f.calls[2].prompt, /每个小主题下写汇总内容/);
+    assert.doesNotMatch(f.calls[2].prompt, /\*\*问：\*\*/);
+    await draftNote(f.store, note, { scope: "page", style: "summary" }, f.generate, {}, signal);
+    assert.match(f.calls[3].prompt, /不加小标题，直接写汇总内容/);
   } finally { f.close(); }
 });
 
