@@ -111,6 +111,25 @@ const contextSchema = z.object({
   contextSnapshotId: z.string().uuid().optional(),
   textOnly: z.boolean().optional(),
 });
+// Turns a schema failure into one readable sentence with the correct call, so the model can retry
+// instead of receiving raw validation JSON (which is also what the user sees in the tool panel).
+function parseArgs<T>(schema: z.ZodType<T>, args: unknown, usage: string): T {
+  const result = schema.safeParse(args);
+  if (result.success) return result.data;
+  const problems = result.error.issues.map((issue) => {
+    const field = issue.path.join(".") || "参数";
+    if (issue.code === "unrecognized_keys") return `不支持参数 ${issue.keys.join("、")}`;
+    if (issue.code === "invalid_type" && issue.input === undefined) return `缺少 ${field}`;
+    return `${field} 不对（${issue.message}）`;
+  });
+  throw Error(`参数不对：${[...new Set(problems)].join("；")}。正确用法：${usage}`);
+}
+const usages = {
+  search_course: '{"query": "关键词", "documentId": "可选，来源课件 ID"}',
+  read_pages: '{"pages": [10, 11], "documentId": "可选，来源课件 ID"}，pages 为 1–2 个页码',
+  course_outline: '{"startPage": 1, "documentId": "可选，来源课件 ID"}',
+  search_history: '{"query": "关键词"}',
+};
 export class ReadTools {
   private db: DatabaseSync;
   readonly context: ReaderToolContext;
@@ -141,6 +160,26 @@ export class ReadTools {
       .get(id) as { body: string } | undefined;
     if (!row) throw Error("来源已删除");
     return JSON.parse(row.body) as Document;
+  }
+  // The pages this question may read, in words, for error messages.
+  private scopeText(doc = this.doc) {
+    const c = this.context;
+    if (c.scope === "full") return `所选资料的全部页面（这份课件共 ${doc.pages} 页）`;
+    if (doc.id !== c.documentId) return "当前课件的页面，不能读其他课件";
+    const pages = c.scope === "nearby"
+      ? Array.from({ length: 5 }, (_, i) => c.page - 2 + i)
+      : [c.page];
+    const list = [...new Set([...pages, ...c.extraPages])]
+      .filter((p) => p >= 1 && p <= doc.pages)
+      .sort((a, b) => a - b);
+    const ranges: string[] = [];
+    for (let i = 0; i < list.length; ) {
+      let j = i;
+      while (j + 1 < list.length && list[j + 1] === list[j] + 1) j++;
+      ranges.push(i === j ? `${list[i]}` : `${list[i]}–${list[j]}`);
+      i = j + 1;
+    }
+    return `第 ${ranges.join("、")} 页`;
   }
   private allowed(page: number, doc = this.doc) {
     const c = this.context;
@@ -186,13 +225,16 @@ export class ReadTools {
     let extra: Record<string, unknown> = {},
       images: { type: "image"; data: string; mimeType: string }[] = [];
     if (name === "search_course") {
-      const { query, documentId } = z
-        .object({
-          query: z.string().trim().min(1).max(1000),
-          documentId: z.string().optional(),
-        })
-        .strict()
-        .parse(args);
+      const { query, documentId } = parseArgs(
+        z
+          .object({
+            query: z.string().trim().min(1).max(1000),
+            documentId: z.string().optional(),
+          })
+          .strict(),
+        args,
+        usages.search_course,
+      );
       if (documentId) this.document(documentId);
       const ids = documentId
         ? [documentId]
@@ -243,18 +285,47 @@ export class ReadTools {
           : "范围内没有文本匹配。扫描页可使用 read_pages 查看图像。",
       };
     } else if (name === "read_pages") {
-      const { pages, documentId } = z
-        .object({
-          pages: z.array(z.number().int().positive()).min(1).max(2),
-          documentId: z.string().optional(),
-        })
-        .strict()
-        .parse(args);
+      // Accept a single "page" or a bare number as well; more than two pages are read two at a time.
+      const input =
+        args && typeof args === "object" && !Array.isArray(args)
+          ? { ...(args as Record<string, unknown>) }
+          : args;
+      if (input && typeof input === "object" && !Array.isArray(input)) {
+        const value = input as Record<string, unknown>;
+        if (value.pages === undefined && value.page !== undefined) {
+          value.pages = value.page;
+          delete value.page;
+        }
+        if (typeof value.pages === "number") value.pages = [value.pages];
+      }
+      const { pages: requested, documentId } = parseArgs(
+        z
+          .object({
+            pages: z.array(z.number().int().positive()).min(1).max(200),
+            documentId: z.string().optional(),
+          })
+          .strict(),
+        input,
+        usages.read_pages,
+      );
       const doc = this.document(documentId || this.doc.id);
-      if (pages.some((p) => !this.allowed(p, doc)))
-        throw Error("页码超出当前提问范围。请让用户扩大范围后再读取。");
+      const unique = [...new Set(requested)];
+      const outside = unique.filter((p) => !this.allowed(p, doc));
+      const inside = unique.filter((p) => this.allowed(p, doc));
+      if (!inside.length)
+        throw Error(
+          `第 ${outside.join("、")} 页超出当前提问范围，当前只能读取${this.scopeText(doc)}。请依据已读内容回答，或请用户扩大提问范围后再读取。`,
+        );
+      const pages = inside.slice(0, 2), later = inside.slice(2);
+      const notes = [
+        later.length &&
+          `一次最多读取 2 页，本次读取第 ${pages.join("、")} 页；需要时再调用 read_pages 读取第 ${later.join("、")} 页。`,
+        outside.length &&
+          `第 ${outside.join("、")} 页超出当前提问范围（当前只能读取${this.scopeText(doc)}），已跳过。`,
+      ].filter(Boolean);
+      if (notes.length) extra = { note: notes.join("") };
       const all = this.pages(doc);
-      for (const page of [...new Set(pages)]) {
+      for (const page of pages) {
         sources.push(
           this.source(
             page,
@@ -278,13 +349,16 @@ export class ReadTools {
         });
       }
     } else if (name === "course_outline") {
-      const { startPage = 1, documentId } = z
-        .object({
-          startPage: z.number().int().positive().optional(),
-          documentId: z.string().optional(),
-        })
-        .strict()
-        .parse(args);
+      const { startPage = 1, documentId } = parseArgs(
+        z
+          .object({
+            startPage: z.number().int().positive().optional(),
+            documentId: z.string().optional(),
+          })
+          .strict(),
+        args,
+        usages.course_outline,
+      );
       const doc = this.document(documentId || this.doc.id);
       const pages = Array.from({ length: doc.pages }, (_, i) => i + 1)
           .filter((p) => p >= startPage && this.allowed(p, doc))
@@ -314,10 +388,11 @@ export class ReadTools {
         nextPage: pages.length === 80 ? pages.at(-1)! + 1 : null,
       };
     } else if (name === "search_history") {
-      const { query } = z
-        .object({ query: z.string().trim().min(1).max(1000) })
-        .strict()
-        .parse(args);
+      const { query } = parseArgs(
+        z.object({ query: z.string().trim().min(1).max(1000) }).strict(),
+        args,
+        usages.search_history,
+      );
       const row = this.context.contextSnapshotId
         ? (this.db
             .prepare("SELECT body FROM records WHERE kind='context' AND id=?")

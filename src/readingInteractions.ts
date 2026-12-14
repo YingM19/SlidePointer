@@ -106,6 +106,11 @@ type KeyInput = Pick<
   | "repeat"
   | "defaultPrevented"
 >;
+// Only an open pop-up menu pauses reading shortcuts. Disclosures inside answers (the tool log, the
+// context snapshot) are content, and they open on their own while an answer is generating.
+export function isShortcutMenu(className: string) {
+  return /(^|\s)(popover|reading-window-switcher)(\s|$)/.test(className);
+}
 export function readingShortcut(
   e: KeyInput,
   context: {
