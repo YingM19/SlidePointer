@@ -48,7 +48,9 @@ export function PdfReader({
     canvas = useRef<HTMLCanvasElement>(null),
     text = useRef<HTMLDivElement>(null),
     surface = useRef<HTMLDivElement>(null);
-  const [pdf, setPdf] = useState<pdfjs.PDFDocumentProxy | null>(null),
+  // The loaded PDF keeps the id of the document it belongs to: right after switching documents the
+  // render effect still sees the previous PDF together with the new page number, and must not render it.
+  const [loaded, setLoaded] = useState<{ documentId: string; pdf: pdfjs.PDFDocumentProxy } | null>(null),
     [width, setWidth] = useState(800),
     [height, setHeight] = useState(600),
     [viewport, setViewport] = useState<pdfjs.PageViewport | null>(null),
@@ -212,7 +214,7 @@ export function PdfReader({
   }, []);
   useEffect(() => {
     let stopped = false;
-    setPdf(null);
+    setLoaded(null);
     setBusy(true);
     const task = pdfjs.getDocument({
       url: `/api/documents/${doc.id}/pdf`,
@@ -224,7 +226,7 @@ export function PdfReader({
     });
     task.promise
       .then((p) => {
-        if (!stopped) setPdf(p);
+        if (!stopped) setLoaded({ documentId: doc.id, pdf: p });
       })
       .catch((e) => {
         if (!stopped) {
@@ -247,6 +249,7 @@ export function PdfReader({
     return () => observer.disconnect();
   }, []);
   useEffect(() => {
+    const pdf = loaded?.documentId === doc.id ? loaded.pdf : undefined;
     if (!pdf || !canvas.current || !text.current) return;
     let cancelled = false,
       renderTask: pdfjs.RenderTask | undefined,
@@ -326,7 +329,7 @@ export function PdfReader({
       renderTask?.cancel();
       layer?.cancel();
     };
-  }, [pdf, doc.page, doc.rotation, doc.zoom, doc.fitMode, width, height]);
+  }, [loaded, doc.id, doc.page, doc.rotation, doc.zoom, doc.fitMode, width, height]);
   useEffect(() => {
     start.current = null;
     setDraft(undefined);
