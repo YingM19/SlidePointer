@@ -168,6 +168,10 @@ test("课程加入新课件后，汇总仍包含此前整理的章节，重新�
     const added = f.revision([c]); await f.reader.run(added.id, signal);
     const knowledge = new KnowledgeService(f.store, f.courses, (async () => "") as never, () => {}, f.factory);
     assert.deepEqual(knowledge.available(f.course.id, [a, b, c]).map(x => x.documentId), [a, b, c]);
+    // Asking a question in the course also carries the chapters organized before the new material.
+    const asked = captureKnowledge(f.store, f.course.id, [a, b, c]);
+    assert.deepEqual(asked.chapters.map(x => x.documentId), [a, b, c]);
+    assert.equal(asked.completed, 16); assert.ok(asked.summary);
     const read = batches();
     const all = f.revision(); await f.reader.run(all.id, signal);
     const result = f.store.get<KnowledgeRevision>("knowledge", all.id)!;
