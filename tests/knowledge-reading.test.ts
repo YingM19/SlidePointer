@@ -7,6 +7,7 @@ import os from "node:os";
 import { PDFDocument } from "pdf-lib";
 import { Store } from "../server/store.ts";
 import { CourseService } from "../server/courses.ts";
+import { KnowledgeService } from "../server/knowledge.ts";
 import { ContinuousKnowledgeReader, parseSections, readingBatches, sectionBatches } from "../server/knowledge-reader.ts";
 import { PersistentKnowledgeRuntime, type ReadInput, type KnowledgeEngine } from "../server/knowledge-runtime.ts";
 import { checkpoint, createReadingSession, readingHistory, resolveReadingSeed } from "../server/knowledge-sessions.ts";
@@ -153,6 +154,31 @@ test("复用完整章节不重复生成，课程成果保留其他章节；模�
     const changed = f.revision([f.docs[0].id]); changed.settings.model = "another-model"; f.store.put("knowledge", changed);
     await f.reader.run(changed.id, new AbortController().signal);
     assert.notEqual(f.store.get<KnowledgeRevision>("knowledge", changed.id)?.courseSessionId, result.courseSessionId);
+  } finally { f.close(); }
+});
+
+test("课程加入新课件后，汇总仍包含此前整理的章节，重新整理时复用已整理章节不重读", async () => {
+  const f = fixture([6, 6, 4]);
+  try {
+    const signal = new AbortController().signal, [a, b, c] = f.docs.map(d => d.id);
+    const batches = () => f.calls.filter(x => x.input.key.startsWith("batch:")).length;
+    // The first two chapters were organized while the course had only those two materials.
+    const before = f.revision([a, b]); before.courseDocumentIds = [a, b]; f.store.put("knowledge", before);
+    await f.reader.run(before.id, signal);
+    const added = f.revision([c]); await f.reader.run(added.id, signal);
+    const knowledge = new KnowledgeService(f.store, f.courses, (async () => "") as never, () => {}, f.factory);
+    assert.deepEqual(knowledge.available(f.course.id, [a, b, c]).map(x => x.documentId), [a, b, c]);
+    // Asking a question in the course also carries the chapters organized before the new material.
+    const asked = captureKnowledge(f.store, f.course.id, [a, b, c]);
+    assert.deepEqual(asked.chapters.map(x => x.documentId), [a, b, c]);
+    assert.equal(asked.completed, 16); assert.ok(asked.summary);
+    const read = batches();
+    const all = f.revision(); await f.reader.run(all.id, signal);
+    const result = f.store.get<KnowledgeRevision>("knowledge", all.id)!;
+    assert.equal(batches(), read, "已整理的章节不再重读");
+    assert.equal(result.reused, 16);
+    assert.equal(result.state, "completed");
+    assert.equal(result.overviewChapters?.length, 3);
   } finally { f.close(); }
 });
 

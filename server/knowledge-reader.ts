@@ -97,7 +97,8 @@ export class ContinuousKnowledgeReader {
         r = get(); const doc = this.store.document(documentId); if (!doc) throw Error("来源已删除");
         let chapter = r.chapters.find(c => c.documentId === documentId)!;
         if (!chapter.sessionId && r.mode !== "overview") {
-          const reuse = !r.force && this.store.all<KnowledgeReadSession>("knowledgeSession").filter(s => s.courseId === course.id && s.documentId === documentId && s.completedPages.length === doc.pages && s.turns.some(t => t.key === "chapter" && t.state === "completed") && sameSources(s.documentIds, ids) && settingsKey(s.settings) === settingsKey(r.settings)).at(-1);
+          // A finished chapter is reused even if the course had other materials then: adding a chapter must not re-read the rest.
+          const reuse = !r.force && this.store.all<KnowledgeReadSession>("knowledgeSession").filter(s => s.courseId === course.id && s.documentId === documentId && s.completedPages.length === doc.pages && s.turns.some(t => t.key === "chapter" && t.state === "completed") && settingsKey(s.settings) === settingsKey(r.settings)).at(-1);
           // Chapters build on each other: start from the course session after the earlier chapters were added to it.
           const child = reuse || createReadingSession(this.store, course.id, ids, r.settings, doc.name, doc.pages, documentId, structuredClone(session(r.courseSessionId!).checkpoint) || r.baseCheckpoint);
           chapter.sessionId = child.id;

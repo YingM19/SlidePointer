@@ -59,9 +59,11 @@ export class KnowledgeService {
     };
     this.save(r, true); void this.run(r.id); return r;
   }
+  // A chapter's result depends only on that chapter, so the latest one counts even if it was organized
+  // before other materials were added to the course; only chapters still selected are summarized.
   available(courseId: string, documentIds: string[]) {
     const map = new Map<string, KnowledgeChapter>();
-    for (const { chapter: c, revision: r } of chapterResults(this.list(courseId).filter(r => !this.engine || !r.courseSessionId || sameSources(r.courseDocumentIds || r.documentIds, this.courses.get(courseId).selectedDocumentIds)), documentIds).values())
+    for (const { chapter: c, revision: r } of chapterResults(this.list(courseId), documentIds).values())
       map.set(c.documentId, { ...c, completed: c.summaryCompleted ?? c.completed ?? r.pages.filter(p => p.documentId === c.documentId && p.state === "completed").length, sources: c.sources || r.pages.filter(p => p.documentId === c.documentId && p.state === "completed").flatMap(p => p.sources) });
     return documentIds.map(id => map.get(id)).filter((c): c is KnowledgeChapter => !!c);
   }
