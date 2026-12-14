@@ -12,7 +12,7 @@ import { draftNote, parseNoteDraft, type NoteGenerator } from "../server/note-dr
 import type { ImportManager } from "../server/imports.ts";
 import type { AISettings, Document, LearningNote } from "../shared/types.ts";
 
-const answer = "## 银行家算法\n\n**问题**\n- 什么是安全状态？\n\n**要点**\n- 先试分配再检查安全\n\n**一句话总结**\n分配前避开死锁。";
+const answer = "## 银行家算法\n\n**问：** 什么是安全状态？\n**答：** 存在安全序列，先试分配再检查\n\n**一句话总结：** 分配前避开死锁。";
 
 function fixture() {
   const dir = mkdtempSync(path.join(os.tmpdir(), "note-draft-"));
@@ -28,9 +28,11 @@ function fixture() {
 }
 
 test("解析笔记初稿：第一行标题成为笔记标题，代码块外壳被去掉", () => {
-  assert.deepEqual(parseNoteDraft(answer), { title: "银行家算法", text: answer.split("\n").slice(1).join("\n").trim() });
+  assert.deepEqual(parseNoteDraft(answer), { title: "银行家算法", text: answer.split("\n").slice(1).join("\n").trim().replace("？\n**答", "？  \n**答") });
   assert.equal(parseNoteDraft("```markdown\n## **死锁**\n- 要点\n```").title, "死锁");
   assert.deepEqual(parseNoteDraft("- 只有要点"), { title: "", text: "- 只有要点" });
+  assert.equal(parseNoteDraft("## 题\n**问：** 甲？\n**答：** 乙\n**易错：** 丙").text, "**问：** 甲？  \n**答：** 乙  \n**易错：** 丙", "答和易错在预览中各占一行");
+  assert.equal(parseNoteDraft("### 5.1 概述（第 1–3 页）\n**问：** …").title, "", "三级小标题不当作笔记标题");
 });
 
 test("没有锚点的笔记按当前页起草，选区笔记只记选区并以整页为上下文", async () => {
@@ -41,13 +43,17 @@ test("没有锚点的笔记按当前页起草，选区笔记只记选区并以�
     assert.equal(f.calls[0].page, 2);
     assert.match(f.calls[0].prompt, /只针对这一页/);
     assert.match(f.calls[0].prompt, /银行家算法正文/);
+    assert.match(f.calls[0].prompt, /\*\*问：\*\*[\s\S]*\*\*答：\*\*/);
+    assert.doesNotMatch(f.calls[0].prompt, /\*\*要点\*\*/);
+    assert.match(plain.text, /^> 范围：第5章\.pdf · 第 2 页\n\n\*\*问：\*\*/);
     const anchor = { id: "s", kind: "text" as const, documentId: f.doc.id, page: 1, rotation: 0, text: "选中的一句话" };
     await draftNote(f.store, f.note({ anchor }), { documentId: f.doc.id, page: 2 }, f.generate, {}, new AbortController().signal);
     assert.equal(f.calls[1].page, 1, "锚点页优先于当前页");
     assert.match(f.calls[1].prompt, /只针对选中的这段内容/);
     assert.match(f.calls[1].prompt, /第一页正文[\s\S]*选中的一句话/);
+    assert.match((await draftNote(f.store, f.note({ anchor }), {}, f.generate, {}, new AbortController().signal)).text, /^> 范围：第5章\.pdf · 第 1 页 · 选区/);
     await draftNote(f.store, f.note({ anchor: { ...anchor, kind: "rectangle", text: "" } }), {}, f.generate, {}, new AbortController().signal);
-    assert.match(f.calls[2].prompt, /只针对框选的这张图表/);
+    assert.match(f.calls[3].prompt, /只针对框选的这张图表/);
   } finally { f.close(); }
 });
 
@@ -77,12 +83,14 @@ test("按小节起草用整理时的小节划分，整份课件优先用逐页�
     assert.match(f.calls[0].prompt, /【第2页】银行家算法正文/);
     assert.doesNotMatch(f.calls[0].prompt, /第一页正文/);
     assert.equal(f.calls[0].page, undefined);
-    assert.match(section.text, /\*范围：第5章\.pdf · 5\.6 银行家算法（第 2–3 页）\*$/);
+    assert.match(f.calls[0].prompt, /### 主题名（第 a–b 页）[\s\S]*落在第 2–3 页之内/);
+    assert.match(section.text, /^> 范围：第5章\.pdf · 5\.6 银行家算法（第 2–3 页）\n/);
     f.store.put("knowledge", { id: "k", courseId: "c", documentIds: [f.doc.id], state: "completed", updatedAt: "2026-02-02T00:00:00.000Z", pages: [1, 2, 3].map(page => ({ documentId: f.doc.id, page, state: "completed", summary: `第${page}页的阅读要点` })) });
     const whole = await draftNote(f.store, note, { scope: "document" }, f.generate, {}, signal);
     assert.match(f.calls[1].prompt, /覆盖整份课件/);
     assert.match(f.calls[1].prompt, /逐页阅读这份课件时记下的要点[\s\S]*【第3页】第3页的阅读要点/);
-    assert.match(whole.text, /范围：第5章\.pdf · 整份课件（共 3 页）/);
+    assert.match(f.calls[1].prompt, /照抄小节名和页码[\s\S]*- 5\.1 概述（第 1–1 页）\n- 5\.6 银行家算法（第 2–3 页）/);
+    assert.match(whole.text, /^> 范围：第5章\.pdf · 整份课件（共 3 页）/);
   } finally { f.close(); }
 });
 
