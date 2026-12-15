@@ -354,6 +354,18 @@ export interface KnowledgeReadSession {
   checkpoint?: ReadingSeed;
   compressed?: boolean;
 }
+// A bookmark marks one page to come back to (a key concept or formula), with a short title and a
+// plain-text note. Bookmarks are stored apart from notes.
+export interface Bookmark {
+  id: string;
+  courseId?: string;
+  documentId: string;
+  page: number;
+  title: string;
+  note: string;
+  createdAt: string;
+  updatedAt: string;
+}
 export interface LearningNote {
   id: string;
   courseId?: string;
