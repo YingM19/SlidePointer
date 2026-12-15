@@ -12,9 +12,13 @@ import { ModelSelect, selectedModel, ProfileButtons } from "./AIControls.tsx";
 import { defaultEffort, modelEfforts } from "../shared/ai.ts";
 import { plainPreview } from "../shared/markdown.ts";
 import { ReadingSeedLabel } from "./ReadingSeedLabel.tsx";
+import { BookmarkRow } from "./Bookmarks.tsx";
+import { useBookmarkContext } from "./useBookmarks.ts";
 
 export function OverviewWorkspace({ r, windows: w, onCreate }: { r: Reader; windows: ReadingWindows; onCreate: () => void }) {
   const course = r.course;
+  const bookmarks = useBookmarkContext(), [openBookmark, setOpenBookmark] = useState("");
+  const bookmarkGroups = course && bookmarks ? course.documentIds.map(id => ({ doc: r.documents.find(d => d.id === id), items: bookmarks.list.filter(b => b.documentId === id) })).filter(g => g.doc && g.items.length) : [];
   const [revisions, setRevisions] = useState<KnowledgeRevision[]>([]), [notes, setNotes] = useState<LearningNote[]>([]);
   const [tab, setTab] = useState("章节目录"), [busy, setBusy] = useState(false), [loading, setLoading] = useState(true), [error, setError] = useState("");
   const [settings, setSettings] = useState<AISettings>(w.settings), [force, setForce] = useState(false);
@@ -123,6 +127,7 @@ export function OverviewWorkspace({ r, windows: w, onCreate }: { r: Reader; wind
       {tab === "阅读记录" && <><select aria-label="阅读会话" value={recordId} onChange={e => setRecordId(e.target.value)}><option value="">选择课程或章节会话</option>{[...new Map(revisions.flatMap(k => [...(k.courseSessionId ? [{ id: k.courseSessionId, title: "课程总览" }] : []), ...k.chapters.filter(c => c.sessionId).map(c => ({ id: c.sessionId!, title: r.documents.find(d => d.id === c.documentId)?.name || "历史章节" }))]).map(s => [s.id, s])).values()].map(s => <option key={s.id} value={s.id}>{s.title} · {s.id.slice(0, 6)}</option>)}</select>{record && record.id === recordId ? <><ReadingSeedLabel seed={record.checkpoint} />{record.parent && <p className="muted">阅读起点：{record.parent.title} · 已读 {record.parent.completed}/{record.parent.total} 页</p>}{record.turns.map((t, i) => <details key={t.id}><summary>第 {i + 1} 轮 · {t.pages.length ? `第 ${Math.min(...t.pages)}–${Math.max(...t.pages)} 页` : t.key === "chapter" ? "章节成果" : t.key === "framework" ? "课程框架" : t.key.startsWith("preview:") ? "开头预览" : "课程更新"} · {t.state === "completed" ? "已完成" : t.state === "failed" ? "未完成" : "处理中"}</summary>{t.error && <p className="turn-error">{t.error}</p>}{answer(t.answer, new Map(record.turns.flatMap(x => x.sources).map(x => [x.id, x])))}</details>)}</> : <p className="muted">选择一个会话查看连续阅读过程。旧版逐页结果仍保留在历史版本中。</p>}</>}
       {tab === "历史版本" && <>{revisions.length ? <><select aria-label="历史整理版本" value={historyRevision?.id || ""} onChange={e => setHistory(e.target.value)}>{[...revisions].reverse().map(k => <option key={k.id} value={k.id}>{new Date(k.createdAt).toLocaleString("zh-CN")} · {k.documentIds.length} 章 · {k.settings.model || "历史模型"}</option>)}</select>{historyRevision && <><p className="muted">保留的历史结果。来源变更后不会自动重新分析。</p>{historyRevision.summary && answer(historyRevision.summary, sources(historyRevision))}{historyRevision.chapters.filter(c => c.summary).map(c => <details key={c.documentId}><summary>{r.documents.find(d => d.id === c.documentId)?.name || "来源已删除"}</summary>{answer(c.summary, sources(historyRevision))}</details>)}</>}</> : <p className="muted">暂无历史整理。</p>}</>}
     </section>
+    {!!bookmarkGroups.length && <section className="overview-bookmarks" aria-label="书签"><div className="section-title"><h2>书签</h2><span>{bookmarkGroups.reduce((n, g) => n + g.items.length, 0)} 个 · 阅读时按 M 添加</span></div>{bookmarkGroups.map(g => <div className="overview-bookmark-group" key={g.doc!.id}><h3>{chapterName(course, g.doc!)}</h3>{g.items.map(item => <BookmarkRow key={item.id} item={item} expanded={openBookmark === item.id} onToggle={() => setOpenBookmark(o => (o === item.id ? "" : item.id))} onGo={() => bookmarks!.go(item)} />)}</div>)}</section>}
     {!!notes.length && <section className="recent-notes"><div className="section-title"><h2>最近笔记</h2><span>{notes.length} 条</span></div>{notes.slice(0, 3).map(n => <button key={n.id} onClick={() => requestOpenNote(n.id)}><Icon name="edit" size={17} /><span><strong>{n.title}</strong><small>{plainPreview(n.text, 80)}</small></span><Icon name="right" size={16} /></button>)}</section>}
   </main>;
 }

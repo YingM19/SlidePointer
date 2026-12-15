@@ -12,6 +12,7 @@ export function Icon({ name, size = 18 }: { name: string; size?: number }) {
       "M6 6v12 M6 12h7a5 5 0 0 0 5-5 M3 3h6v6H3z M3 17h6v5H3z M15 2h6v6h-6z",
     down: "m6 9 6 6 6-6",
     pin: "m8 3 8 0-1 6 4 4H5l4-4z M12 13v8",
+    bookmark: "M7 3h10a1 1 0 0 1 1 1v17l-6-4-6 4V4a1 1 0 0 1 1-1z",
     archive: "M3 3h18v4H3z M5 7v14h14V7 M9 11h6",
     restore: "M4 5v5h5 M4 10a8 8 0 1 1 1 7 M12 8v5h4",
     list: "M8 5h13 M8 12h13 M8 19h13 M3 5h1 M3 12h1 M3 19h1",
