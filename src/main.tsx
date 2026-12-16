@@ -929,34 +929,28 @@ function App() {
             </>
           ) : (
             <>
-              <button
-                role="menuitem"
-                autoFocus
-                onClick={() => {
-                  if (!r.requireAI()) return;
-                  const request = pointerMenu;
-                  setPointerMenu(undefined);
-                  window.getSelection()?.removeAllRanges();
-                  r.guard(() => reading.open(request));
-                }}
-                className="pointer-explain"
-                aria-label={`弹窗解释，使用 ${reading.modelFor(pointerMenu)}`}
-              >
-                弹窗解释
-                <small>使用 {reading.modelFor(pointerMenu)}</small>
-              </button>
-              <button
-                role="menuitem"
-                onClick={() => {
-                  if (!r.requireAI()) return;
-                  const request = pointerMenu;
-                  setPointerMenu(undefined);
-                  window.getSelection()?.removeAllRanges();
-                  r.guard(() => reading.open(request, false));
-                }}
-              >
-                换模型后解释…
-              </button>
+              {/* One row: explain with the current model, or open the window first to pick another model. */}
+              <div className="pointer-explain-row">
+                {([[true, "pointer-explain"], [false, "pointer-explain-switch"]] as const).map(([send, className]) => (
+                  <button
+                    key={className}
+                    role="menuitem"
+                    autoFocus={send}
+                    className={className}
+                    title={send ? undefined : "先选择模型，再开始解释"}
+                    aria-label={send ? `弹窗解释，使用 ${reading.modelFor(pointerMenu)}` : "换模型后解释"}
+                    onClick={() => {
+                      if (!r.requireAI()) return;
+                      const request = pointerMenu;
+                      setPointerMenu(undefined);
+                      window.getSelection()?.removeAllRanges();
+                      r.guard(() => reading.open(request, send));
+                    }}
+                  >
+                    {send ? <>弹窗解释<small>使用 {reading.modelFor(pointerMenu)}</small></> : "换模型"}
+                  </button>
+                ))}
+              </div>
               <button role="menuitem" onClick={() => {
                 const request = pointerMenu; setPointerMenu(undefined);
                 r.guard(async () => { const note = await notes.create({ anchor: request.selection }); window.getSelection()?.removeAllRanges(); openNotes(note.id); });
