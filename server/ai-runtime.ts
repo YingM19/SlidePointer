@@ -69,7 +69,7 @@ class BrokerCodex implements AIWorker {
 }
 const toolLabels: Record<string, string> = { ...toolTitles, read_pages: "读取课件页面" };
 function toolKind(name: string): ToolActivity["kind"] {
-  return name.includes("note") ? "notes" : name.includes("web") ? "web" : name.startsWith("external_") ? "external" : "course";
+  return name.includes("note") ? "notes" : name.includes("web") ? "web" : "course";
 }
 function toolDetail(name: string, input: Record<string, unknown>) {
   if (name === "search_course" || name === "search_notes" || name === "search_web") return String(input.query || "").slice(0, 200);

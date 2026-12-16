@@ -293,24 +293,10 @@ test("对话工具遵守页码范围、核对真实引用、保留笔记版本�
   } finally { tools.close(); await f.close(); }
 });
 
-test("外部 MCP 仅执行已启用且按助手授权的只读工具，定义变更会阻止调用", async () => {
-  let changed = false, calls = 0;
-  const definition = () => ({ name: "lookup", description: "read data", inputSchema: { type: "object", properties: {} }, annotations: { readOnlyHint: true, destructiveHint: changed } });
-  const s = await server((body, _req, res) => { if (body.id === undefined) { res.writeHead(202).end(); return; } let result: any = {}; if (body.method === "initialize") result = { protocolVersion: "2025-03-26", capabilities: { tools: {} } }; if (body.method === "tools/list") result = { tools: [definition(), { name: "write", description: "write", inputSchema: {}, annotations: { readOnlyHint: false } }] }; if (body.method === "tools/call") { calls++; result = { content: [{ type: "text", text: "actual result" }] }; } res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ jsonrpc: "2.0", id: body.id, result })); });
-  const f = fixture();
-  try {
-    const c = await f.external.save(undefined, { name: "测试 MCP", url: s.url, enabled: true });
-    const discovered = await f.external.discover(c.id); assert.ok(discovered.tools.every(t => !t.enabled));
-    await f.external.save(c.id, { name: c.name, url: c.url, enabled: true, enabledToolIds: discovered.tools.map(t => t.id) });
-    const assistant = f.config.assistant("explain"); assistant.mcpToolIds = discovered.tools.map(t => t.id); f.config.saveAssistant(assistant.id, assistant);
-    const tools = f.external.specs(assistant); assert.equal(tools.length, 1);
-    const actual = await f.external.call(assistant, tools[0].name, {}, new AbortController().signal); assert.equal(actual.content, "actual result"); assert.equal(calls, 1);
-    changed = true; await assert.rejects(() => f.external.call(assistant, tools[0].name, {}, new AbortController().signal), /定义已变更/); assert.equal(calls, 1);
-    assert.equal(publicAddress("127.0.0.1"), false); assert.equal(publicAddress("192.168.1.1"), false); assert.equal(publicAddress("::1"), false); assert.equal(publicAddress("::ffff:127.0.0.1"), false); assert.equal(publicAddress("8.8.8.8"), true);
-    await assert.rejects(() => readPublicPage("http://127.0.0.1/", new AbortController().signal), /私有网络|本机/);
-  } finally { await f.close(); await s.close(); }
+test("网页工具不访问本机和私有网络地址", async () => {
+  assert.equal(publicAddress("127.0.0.1"), false); assert.equal(publicAddress("192.168.1.1"), false); assert.equal(publicAddress("::1"), false); assert.equal(publicAddress("::ffff:127.0.0.1"), false); assert.equal(publicAddress("8.8.8.8"), true);
+  await assert.rejects(() => readPublicPage("http://127.0.0.1/", new AbortController().signal), /私有网络|本机/);
 });
-
 test("DeepSeek V4 按官方说明补全能力：视觉版可读图，未确认项才补，用户设定优先", () => {
   const unknown = { vision: "unknown", tools: "unknown", reasoning: "unknown" } as const;
   const model = (id: string, capabilities: any = unknown) => ({ model: id, displayName: id, isDefault: false, defaultReasoningEffort: "", supportedReasoningEfforts: [], capabilities });

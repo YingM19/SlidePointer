@@ -41,7 +41,6 @@ export interface AssistantProfile {
   settings: AISettings;
   scope: "page" | "nearby" | "full";
   tools: AssistantTool[];
-  mcpToolIds: string[];
   builtin?: boolean;
   updatedAt: string;
 }
@@ -108,24 +107,6 @@ export interface ToolTask {
   pendingTool?: { id: string; name: string; arguments: Record<string, unknown> };
   webSources?: { url: string; title: string; text: string }[];
   searchService?: string;
-}
-export interface ExternalTool {
-  id: string;
-  name: string;
-  description: string;
-  inputSchema: Record<string, unknown>;
-  enabled: boolean;
-  readOnly: boolean;
-}
-export interface MCPConnection {
-  id: string;
-  name: string;
-  url: string;
-  enabled: boolean;
-  hasKey?: boolean;
-  tools: ExternalTool[];
-  checkedAt?: string;
-  error?: string;
 }
 type ModelChoice = { connectionId?: string; model?: string };
 export function selectedModel(models: AIModel[], value: ModelChoice, defaultConnection = DEFAULT_CONNECTION) {
@@ -217,5 +198,5 @@ export function moveModel<T extends { connectionId?: string; model: string }>(mo
 export function builtinAssistants(): AssistantProfile[] {
   return [
     ["explain", "课程讲解", "把概念讲清楚，联系原文与例子。", "先直接回答，再按需要补充解释和一个恰当例子。区分原文与补充，不机械套用长篇模板。"],
-  ].map(([id, name, description, prompt]) => ({ id, name, description, prompt, style: "中文，简洁清楚；公式使用 LaTeX，引用真实来源。", settings: {}, scope: "full", tools: ["course", "notes", "web"], mcpToolIds: [], builtin: true, updatedAt: "2026-10-23T00:00:00.000Z" }));
+  ].map(([id, name, description, prompt]) => ({ id, name, description, prompt, style: "中文，简洁清楚；公式使用 LaTeX，引用真实来源。", settings: {}, scope: "full", tools: ["course", "notes", "web"], builtin: true, updatedAt: "2026-10-23T00:00:00.000Z" }));
 }

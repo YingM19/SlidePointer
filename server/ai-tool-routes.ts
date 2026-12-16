@@ -5,7 +5,7 @@ import { ExternalServices } from "./ai-external.ts";
 import { NotesService } from "./notes.ts";
 import type { LearningNote } from "../shared/types.ts";
 
-// Note versions (the model's note edits keep the previous version) and the web and MCP tools the
+// Note versions (the model's note edits keep the previous version) and the web search tool the
 // conversation may use.
 export function aiToolRoutes(app: Express, config: AIConfig, external: ExternalServices) {
   app.get("/api/notes/:id/versions", (req, res) => {
@@ -17,11 +17,7 @@ export function aiToolRoutes(app: Express, config: AIConfig, external: ExternalS
     const previous = config.store.get<LearningNote>("noteVersion", `${id}:${b.version}`); if (!previous) throw Error("笔记历史版本不存在");
     res.json(new NotesService(config.store, config.notify).edit(id, { title: previous.title, text: previous.text, sources: previous.sources, version: b.expectedVersion }));
   });
-  app.get("/api/ai/tools", (_req, res) => res.json({ web: external.web(), mcp: external.list() }));
+  app.get("/api/ai/tools", (_req, res) => res.json({ web: external.web() }));
   app.put("/api/ai/tools/web", async (req, res) => res.json(await external.saveWeb(req.body)));
   app.post("/api/ai/tools/web/check", async (_req, res) => res.json(await external.search("Brave Search API", AbortSignal.timeout(30000))));
-  app.post("/api/ai/tools/mcp", async (req, res) => res.json(await external.save(undefined, req.body)));
-  app.put("/api/ai/tools/mcp/:id", async (req, res) => res.json(await external.save(String(req.params.id), req.body)));
-  app.post("/api/ai/tools/mcp/:id/discover", async (req, res) => res.json(await external.discover(String(req.params.id))));
-  app.delete("/api/ai/tools/mcp/:id", (req, res) => { external.remove(String(req.params.id)); res.json({ ok: true }); });
 }
