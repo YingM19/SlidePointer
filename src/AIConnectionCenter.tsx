@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { Reader } from "./useReader.ts";
 import { api } from "./api.ts";
-import { connectionPresets, modelEfforts, profileLabels, type AIConnection, type AssistantProfile, type ConnectionStatus, type AIMemory, type AIUsage } from "../shared/ai.ts";
+import { connectionPresets, modelEfforts, profileLabels, type AIConnection, type ConnectionStatus, type AIMemory, type AIUsage } from "../shared/ai.ts";
 import type { AIModel, AISettings } from "../shared/types.ts";
 import { ModelSelect, ProfileButtons, AssistantSelect, selectedModel, effortLabel } from "./AIControls.tsx";
 import { AIToolSettings } from "./AIToolSettings.tsx";
@@ -13,11 +13,10 @@ export function AIConnectionCenter({ r, environment, initialTab = "connections" 
   // Selecting remounts the editor, so a result message has to survive the switch from here.
   const select = (id: string, text = "") => { setSelected(id); setNotice(text); };
   return <div className="ai-center">
-    <div className="ai-center-intro"><h2>AI 设置</h2><p>选择适合当前问题的模型，把常用方法保存为助手。</p></div>
-    <nav className="ai-center-tabs" aria-label="AI 设置分类">{[["connections", "模型连接"], ["assistants", "助手"], ["profiles", "常用配置"], ["memory", "学习背景"], ["usage", "用量"], ["tools", "工具扩展"], ["environment", "环境"]].map(([id, name]) => <button key={id} aria-current={tab === id ? "page" : undefined} onClick={() => setTab(id)}>{name}</button>)}</nav>
+    <div className="ai-center-intro"><h2>AI 设置</h2><p>连接模型服务，选择适合当前问题的模型。</p></div>
+    <nav className="ai-center-tabs" aria-label="AI 设置分类">{[["connections", "模型连接"], ["profiles", "常用配置"], ["memory", "学习背景"], ["usage", "用量"], ["tools", "工具扩展"], ["environment", "环境"]].map(([id, name]) => <button key={id} aria-current={tab === id ? "page" : undefined} onClick={() => setTab(id)}>{name}</button>)}</nav>
     {!config ? <div className="ai-center-empty">{r.ai.error || "正在读取 AI 设置…"}<button onClick={() => void r.ai.refresh()}>重新加载</button></div> : <>
       {tab === "connections" && <div className="ai-center-columns"><aside className="ai-connection-nav" aria-label="模型连接">{config.connections.map(c => <button key={c.id} aria-current={selected === c.id ? "true" : undefined} onClick={() => select(c.id)}><strong>{c.name}</strong><small>{!c.enabled ? "已关闭" : c.protocol === "codex" ? "本机套餐" : c.status === "ready" ? "已连接" : c.status === "error" ? "连接需检查" : "尚未检查"}</small>{config.preferences.defaultConnectionId === c.id && <span className="ai-default-badge">默认</span>}</button>)}<button className="ai-add-connection" onClick={() => select("new")}>＋ 添加连接</button></aside><ConnectionEditor key={selected} r={r} connection={config.connections.find(c => c.id === selected)} notice={notice} onSelected={select} /></div>}
-      {tab === "assistants" && <AssistantEditor r={r} />}
       {tab === "profiles" && <ProfilesEditor r={r} />}
       {tab === "memory" && <MemoryEditor r={r} />}
       {tab === "usage" && <UsagePanel />}
@@ -78,13 +77,6 @@ function ConnectionEditor({ r, connection, notice, onSelected }: { r: Reader; co
     </div>
     {connection && !codex && <details className="ai-advanced"><summary>删除连接</summary><p>历史对话会保留。该连接将不能继续生成。</p><button className="danger" disabled={busy} onClick={() => void action(async () => { await api(`/ai/connections/${connection.id}`, { method: "DELETE" }); await r.ai.refresh(); await r.loadModels(); onSelected("codex"); })}>删除此连接及保存的密钥</button></details>}
   </section>;
-}
-function AssistantEditor({ r }: { r: Reader }) {
-  const [selected, setSelected] = useState("explain"), [draft, setDraft] = useState<AssistantProfile>(), [error, setError] = useState(""), [busy, setBusy] = useState(false), [saved, setSaved] = useState(false);
-  useEffect(() => { if (selected !== "new") setDraft(structuredClone(r.ai.config?.assistants.find(a => a.id === selected))); setSaved(false); }, [selected]);
-  if (!draft) return <p className="ai-center-section">正在读取助手…</p>;
-  const patch = (value: Partial<AssistantProfile>) => { setDraft({ ...draft, ...value }); setSaved(false); };
-  return <div className="ai-center-columns"><aside className="ai-connection-nav">{r.ai.config?.assistants.map(a => <button key={a.id} aria-current={a.id === selected ? "true" : undefined} onClick={() => setSelected(a.id)}><strong>{a.name}</strong><small>{a.description}</small></button>)}<button onClick={() => { setSelected("new"); setDraft({ ...draft, id: "", name: "我的助手", builtin: false }); }}>＋ 新建助手</button></aside><div className="ai-connection-editor"><h3>助手设置</h3><label className="ai-field">名称<input value={draft.name} onChange={e => patch({ name: e.target.value })} /></label><label className="ai-field">简介<input value={draft.description} onChange={e => patch({ description: e.target.value })} /></label><label className="ai-field">工作方法<textarea rows={5} value={draft.prompt} onChange={e => patch({ prompt: e.target.value })} /></label><label className="ai-field">表达风格<textarea rows={2} value={draft.style} onChange={e => patch({ style: e.target.value })} /></label><label className="ai-field">默认模型<ModelSelect models={r.models} value={draft.settings} ai={r.ai} onChange={v => patch({ settings: { ...draft.settings, ...v } })} /></label><label className="ai-field">资料范围<select value={draft.scope} onChange={e => patch({ scope: e.target.value as AssistantProfile["scope"] })}><option value="page">当前页</option><option value="nearby">附近页</option><option value="full">选定课程资料</option></select></label><fieldset className="ai-tool-permissions"><legend>可用工具</legend>{([["course", "查阅课件"], ["notes", "查找与修订笔记"], ["web", "公开网络资料"]] as const).map(([id, label]) => <label key={id}><input type="checkbox" checked={draft.tools.includes(id)} onChange={e => patch({ tools: e.target.checked ? [...draft.tools, id] : draft.tools.filter(t => t !== id) })} />{label}</label>)}</fieldset><p className="muted">网络工具还需要在本次任务开启联网。外部 MCP 工具在“工具扩展”中按助手授权。</p>{error && <p role="alert" className="turn-error">{error}</p>}{saved && <p role="status" className="ai-success">助手已保存</p>}<div className="ai-actions"><button className="primary" disabled={busy || !draft.name.trim()} onClick={() => { setBusy(true); setError(""); api<AssistantProfile>(draft.id ? `/ai/assistants/${draft.id}` : "/ai/assistants", { method: draft.id ? "PUT" : "POST", body: JSON.stringify(draft) }).then(async a => { await r.ai.refresh(); setDraft(a); setSelected(a.id); setSaved(true); }).catch(e => setError(e.message)).finally(() => setBusy(false)); }}>{busy ? "保存中…" : "保存助手"}</button>{!draft.builtin && draft.id && <button className="danger" onClick={() => { setBusy(true); api(`/ai/assistants/${draft.id}`, { method: "DELETE" }).then(async () => { await r.ai.refresh(); setSelected("explain"); }).catch(e => setError(e.message)).finally(() => setBusy(false)); }}>删除助手</button>}</div></div></div>;
 }
 function ProfilesEditor({ r }: { r: Reader }) {
   const [profiles, setProfiles] = useState(r.ai.config!.preferences.profiles), [message, setMessage] = useState("");

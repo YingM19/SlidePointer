@@ -9,7 +9,7 @@ import type { Reader } from "../useReader.ts";
 import { api, renderUrl } from "../api.ts";
 import { Icon } from "../controls.tsx";
 import type { AnswerLength, Scope } from "../../shared/types.ts";
-import { ModelList, AssistantSelect, ProfileButtons, effortLabel } from "../AIControls.tsx";
+import { ModelList, ProfileButtons, effortLabel } from "../AIControls.tsx";
 import { currentModel, defaultEffort, modelEfforts } from "../../shared/ai.ts";
 import { applyChatFont, chatFontSizes, readChatFont, saveChatFont, type ChatFont } from "../chatFont.ts";
 
@@ -438,7 +438,6 @@ export function ChatComposer({ r }: { r: Reader }) {
         </div>
       </div>
       <div className="composer-bottom">
-        <AssistantSelect ai={r.ai} value={data} onChange={(v, scope) => r.patchDraft({ ...v, ...(scope ? { scope } : {}) })} />
         <button
           className="model-trigger"
           aria-label="选择模型"

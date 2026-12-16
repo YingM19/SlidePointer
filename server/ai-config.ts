@@ -29,9 +29,9 @@ export class AIConfig {
     const executable = store.get<AIConnection>("aiConnection", "codex")?.codexPath;
     if (executable) codex.useExecutable(executable);
     for (const assistant of builtinAssistants()) if (!store.get("aiAssistant", assistant.id)) store.put("aiAssistant", assistant);
-    // The research workspace and its saved results were removed: retire its built-in assistant and the
-    // results tool every assistant used to carry, so saved assistants still pass validation when edited.
-    if (store.get<AssistantProfile>("aiAssistant", "research")?.builtin) store.remove("aiAssistant", "research");
+    // Only the course explainer remains: retire the other built-in assistants (research, derivation check,
+    // practice) and the results tool every assistant used to carry. Saved custom assistants stay as records.
+    for (const id of ["research", "verify", "practice"]) if (store.get<AssistantProfile>("aiAssistant", id)?.builtin) store.remove("aiAssistant", id);
     for (const a of store.all<AssistantProfile>("aiAssistant"))
       if ((a.tools as string[]).includes("artifacts")) store.put("aiAssistant", { ...a, tools: a.tools.filter(t => (t as string) !== "artifacts") });
   }
@@ -120,9 +120,9 @@ export class AIConfig {
     return { connection: c, model, settings: { ...settings, connectionId: c.id, model: model.model, reasoningEffort: effort || undefined } };
   }
   assistants() { return this.store.all<AssistantProfile>("aiAssistant"); }
-  assistant(id = "explain") {
-    // Conversations saved with the retired research assistant continue with the course explainer.
-    const a = this.store.get<AssistantProfile>("aiAssistant", id) || (id === "research" ? this.store.get<AssistantProfile>("aiAssistant", "explain") : undefined);
+  // Every task uses the course explainer; an assistant id saved by an older draft or conversation is ignored.
+  assistant(_id?: string) {
+    const a = this.store.get<AssistantProfile>("aiAssistant", "explain");
     if (!a) throw Error("助手不存在"); return structuredClone(a); }
   saveAssistant(id: string | undefined, input: unknown) { const a = assistantSchema.parse(input), existing = id && this.store.get<AssistantProfile>("aiAssistant", id); const result = this.store.put("aiAssistant", { ...a, id: id || randomUUID(), builtin: existing ? existing.builtin : undefined, updatedAt: new Date().toISOString() }); this.notify(); return result; }
   preferences(): AIUserPreferences { return this.store.get("aiPreference", "preferences") || { id: "preferences", defaultConnectionId: "codex", favorites: [], recent: [], names: {}, profiles: { quick: {}, deep: {}, batch: {} } }; }

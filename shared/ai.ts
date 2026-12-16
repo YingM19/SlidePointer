@@ -228,7 +228,5 @@ export const profileLabels = { quick: "快速解释", deep: "深入分析", batc
 export function builtinAssistants(): AssistantProfile[] {
   return [
     ["explain", "课程讲解", "把概念讲清楚，联系原文与例子。", "先直接回答，再按需要补充解释和一个恰当例子。区分原文与补充，不机械套用长篇模板。"],
-    ["verify", "推导核查", "检查条件、步骤和结论的依据。", "核对前提、符号、每一步推导及适用范围。指出缺失条件和反例；没有充分依据时明确未确认。"],
-    ["practice", "复习出题", "根据已选资料出题，帮助主动回忆。", "围绕资料中的核心概念与易错点设计题目，标注依据。先呈现题目，再给参考答案与解释，避免只考记忆。"],
   ].map(([id, name, description, prompt]) => ({ id, name, description, prompt, style: "中文，简洁清楚；公式使用 LaTeX，引用真实来源。", settings: {}, scope: "full", tools: ["course", "notes", "web"], mcpToolIds: [], builtin: true, updatedAt: "2026-10-23T00:00:00.000Z" }));
 }

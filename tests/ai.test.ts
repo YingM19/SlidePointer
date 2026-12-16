@@ -256,23 +256,20 @@ test("Windows 凭据仅以 DPAPI 密文持久化，可重开恢复与清除", { 
   try { const vault = new SecretVault(f.store), secret = "fixture-非真实密钥-" + randomUUID(); await vault.set("example", secret); assert.ok(vault.has("example")); assert.equal(await new SecretVault(f.store).get("example"), secret); assert.ok(!JSON.stringify(f.store.all("aiSecret")).includes(secret)); assert.ok(!readFileSync(path.join(f.dir, "library.sqlite")).includes(Buffer.from(secret))); await vault.set("example", ""); assert.equal(await vault.get("example"), ""); } finally { await f.close(); }
 });
 
-test("研究功能移除后，旧的研究助手和成果工具在启动时清理，引用旧助手的对话改用课程讲解", async () => {
+test("只保留课程讲解：其他内置助手和成果工具在启动时清理，任何旧助手标识都改用课程讲解", async () => {
   const f = fixture();
   try {
-    const legacy = (id: string, extra: Partial<AssistantProfile> = {}) => ({ ...f.config.assistant("explain"), id, tools: ["course", "notes", "web", "artifacts"], ...extra });
-    f.store.put("aiAssistant", legacy("research", { name: "跨资料研究", builtin: true }));
-    f.store.put("aiAssistant", legacy("explain", { builtin: true }));
+    const legacy = (id: string, extra: Partial<AssistantProfile> = {}) => ({ ...f.config.assistant(), id, tools: ["course", "notes", "web", "artifacts"], ...extra });
+    for (const id of ["research", "verify", "practice"]) f.store.put("aiAssistant", legacy(id, { builtin: true }));
+    f.store.put("aiAssistant", legacy("explain", { builtin: true, prompt: "用户改过的讲解提示" }));
     f.store.put("aiAssistant", legacy("mine", { name: "我的助手", builtin: false }));
     const config = new AIConfig(f.store, { models: async () => [] } as unknown as Codex, () => {});
-    assert.equal(f.store.get("aiAssistant", "research"), undefined);
+    assert.deepEqual(config.assistants().map(a => a.id).sort(), ["explain", "mine"], "custom assistants stay as records");
     assert.ok(config.assistants().every(a => !(a.tools as string[]).includes("artifacts")));
-    assert.equal(config.assistant("research").id, "explain");
-    const mine = config.assistant("mine");
-    assert.equal(config.saveAssistant("mine", mine).name, "我的助手", "a cleaned assistant saves again");
-    assert.throws(() => config.assistant("deleted"), /助手不存在/);
+    for (const id of ["research", "verify", "mine", undefined]) assert.equal(config.assistant(id).id, "explain");
+    assert.equal(config.assistant("verify").prompt, "用户改过的讲解提示", "the explainer keeps the user's own edits");
   } finally { await f.close(); }
 });
-
 test("对话工具遵守页码范围、核对真实引用、保留笔记版本并去重写入", async () => {
   const f = fixture(), r = task(f), tools = new ChatTools(r, f.external, () => {});
   try {

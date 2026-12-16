@@ -20,12 +20,6 @@ export function aiRoutes(app: Express, config: AIConfig, events: EventEmitter) {
     const body = z.object({ model: z.string().max(200).optional() }).parse(req.body || {});
     res.json(await config.check(String(req.params.id), body.model));
   });
-  app.post("/api/ai/assistants", (req, res) => res.json(config.saveAssistant(undefined, req.body)));
-  app.put("/api/ai/assistants/:id", (req, res) => res.json(config.saveAssistant(String(req.params.id), req.body)));
-  app.delete("/api/ai/assistants/:id", (req, res) => {
-    const a = config.assistant(String(req.params.id)); if (a.builtin) throw Error("内置助手可以修改，不能删除");
-    config.store.remove("aiAssistant", a.id); config.notify(); res.json({ ok: true });
-  });
   app.put("/api/ai/preferences", (req, res) => res.json(config.savePreferences(req.body)));
   app.get("/api/ai/memories", (req, res) => res.json(config.memories(req.query.courseId ? String(req.query.courseId) : undefined)));
   app.post("/api/ai/memories", (req, res) => res.json(config.saveMemory(undefined, req.body)));

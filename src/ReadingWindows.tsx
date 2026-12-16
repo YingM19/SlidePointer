@@ -14,7 +14,7 @@ import { requestPointer, selectedOrBlock } from "./selection.ts";
 import { api, renderUrl } from "./api.ts";
 import { Icon } from "./controls.tsx";
 import { requestSaveAnswer } from "./useNotes.ts";
-import { ModelSelect, AssistantSelect, selectedModel, effortLabel } from "./AIControls.tsx";
+import { ModelSelect, selectedModel, effortLabel } from "./AIControls.tsx";
 import { ReadingSeedLabel } from "./ReadingSeedLabel.tsx";
 function Window({
   session: s,
@@ -361,7 +361,7 @@ function Window({
                 {model?.displayName || s.settings.model || "默认模型"}
                 {s.settings.webSearch ? " · 联网" : ""}
               </div>
-              <label>助手<AssistantSelect ai={r.ai} value={s.settings} onChange={value => r.guard(() => w.patch(s.id, { settings: { ...s.settings, ...value } }))} /></label><label>模型<ModelSelect models={r.models} value={s.settings} ai={r.ai} onChange={value => r.guard(() => w.patch(s.id, { settings: { ...s.settings, ...value } }))} /></label><label><input type="checkbox" checked={!!s.settings.textOnly} onChange={e => r.guard(() => w.patch(s.id, { settings: { ...s.settings, textOnly: e.target.checked } }))} />仅文本</label>
+              <label>模型<ModelSelect models={r.models} value={s.settings} ai={r.ai} onChange={value => r.guard(() => w.patch(s.id, { settings: { ...s.settings, ...value } }))} /></label><label><input type="checkbox" checked={!!s.settings.textOnly} onChange={e => r.guard(() => w.patch(s.id, { settings: { ...s.settings, textOnly: e.target.checked } }))} />仅文本</label>
               <label>
                 思考
                 <select
