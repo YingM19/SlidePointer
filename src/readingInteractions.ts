@@ -117,6 +117,8 @@ export function readingShortcut(
     active: boolean;
     blocked: boolean;
     pageFocused: boolean;
+    // Focus sits on a control that uses the arrow keys itself (a resize handle); everywhere else ← → turn pages.
+    arrowsInUse?: boolean;
     singleKeys: boolean;
   },
   includeRepeats = false,
@@ -137,7 +139,18 @@ export function readingShortcut(
     else if (context.pageFocused && e.key === "Home") action = "first";
     else if (context.pageFocused && e.key === "End") action = "last";
   } else {
-    if (context.pageFocused && !e.shiftKey)
+    // Turning pages works wherever focus is, unless that control needs the arrows; scrolling keys
+    // stay with the focused pane (the sidebar or the conversation) until the page has focus.
+    if (!context.arrowsInUse && !e.shiftKey)
+      action = (
+        {
+          ArrowLeft: "previous",
+          ArrowRight: "next",
+          PageUp: "previous",
+          PageDown: "next",
+        } as Record<string, ReadingAction>
+      )[e.key];
+    if (!action && context.pageFocused && !context.arrowsInUse && !e.shiftKey)
       action = (
         {
           ArrowLeft: "previous",

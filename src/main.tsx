@@ -312,12 +312,13 @@ function App() {
           !(narrow && mobileChat),
         blocked:
           !!target.closest(
-            'input,textarea,select,[contenteditable]:not([contenteditable="false"]),[role=dialog],[role=menu]',
+            'input:not([type=checkbox],[type=button],[type=submit],[type=reset]),textarea,select,[contenteditable]:not([contenteditable="false"]),[role=dialog],[role=menu]',
           ) ||
           !!document.querySelector('[aria-modal="true"],.pointer-menu') ||
           openDetails.some((el) => isShortcutMenu(el.className)) ||
           navOverlay,
         pageFocused,
+        arrowsInUse: !!target.closest("[role=separator],[role=slider]"),
         singleKeys,
       };
       const action = readingShortcut(e, context);
