@@ -93,7 +93,8 @@ export type ReadingAction =
   | "zoomOut"
   | "fitPage"
   | "fitWidth"
-  | "help";
+  | "help"
+  | "bookmark";
 type KeyInput = Pick<
   KeyboardEvent,
   | "key"
@@ -159,6 +160,7 @@ export function readingShortcut(
             g: "jump",
             "-": "zoomOut",
             "0": "fitPage",
+            m: "bookmark",
           } as Record<string, ReadingAction>
         )[e.key.toLowerCase()];
       if (e.key === "+" || (e.key === "=" && !e.shiftKey)) action = "zoomIn";
@@ -178,6 +180,7 @@ export const shortcutHelp = [
   ["V / B", "选字 / 框选"],
   ["Ctrl/Cmd + F", "搜索课件"],
   ["G", "输入页码"],
+  ["M", "为当前页加书签"],
   ["← / → · Page Up / Down", "上一页 / 下一页"],
   ["↑ / ↓", "页内滚动"],
   ["Home / End", "当前页顶部 / 底部"],

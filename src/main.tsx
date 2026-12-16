@@ -6,6 +6,8 @@ import { useReader } from "./useReader.ts";
 import { PdfReader } from "./PdfReader.tsx";
 import { WorkspaceSidebar } from "./WorkspaceSidebar.tsx";
 import { OverviewWorkspace } from "./OverviewWorkspace.tsx";
+import { BookmarkPeek, BookmarksPane } from "./Bookmarks.tsx";
+import { BookmarksContext, useBookmarks } from "./useBookmarks.ts";
 import { MaterialsWorkspace } from "./MaterialsWorkspace.tsx";
 import { HistoryWorkspace } from "./HistoryWorkspace.tsx";
 import { CreateCourse } from "./CreateCourse.tsx";
@@ -59,7 +61,8 @@ function App() {
   const r = useReader();
   const reading = useReadingWindows(r);
   const notes = useNotes(r, reading.notesVersion);
-  const [sideView, setSideView] = useState<"chat" | "notes">("chat");
+  const bookmarks = useBookmarks(r);
+  const [sideView, setSideView] = useState<"chat" | "notes" | "bookmarks">("chat");
   const [expanded, setExpanded] = useState(false), [guide, setGuide] = useState(false);
   const guideChecked = useRef(false), pendingNote = useRef<LearningNote | undefined>(undefined);
   useEffect(() => {
@@ -137,6 +140,10 @@ function App() {
     r.setWorkspaceView("reading"); setSideView("notes"); setExpanded(false);
     if (narrow) setMobileChat(true); else setChatOpen(true);
     if (id) notes.open(id);
+  };
+  const openBookmarks = () => {
+    r.setWorkspaceView("reading"); setSideView("bookmarks"); setExpanded(false);
+    if (narrow) setMobileChat(true); else setChatOpen(true);
   };
   useEffect(() => {
     // An event may name the connection-center tab to open, e.g. "profiles".
@@ -249,6 +256,10 @@ function App() {
     fitPage: () => fit("page"),
     fitWidth: () => fit("width"),
     help: () => setShortcutOpen(true),
+    bookmark: () => {
+      openBookmarks();
+      void bookmarks.startCurrent();
+    },
   };
   const commitPage = (value: string) => {
     const n = /^\d+$/.test(value)
@@ -381,7 +392,7 @@ function App() {
     ["queued", "processing"].includes(j.state),
   );
   return (
-    <>
+    <BookmarksContext.Provider value={bookmarks}>
     <div
       className={`app ${expanded ? "explanation-expanded" : ""} ${manual.route ? "manual-covered" : ""}`}
       inert={manual.route ? true : undefined}
@@ -587,9 +598,9 @@ function App() {
                 onClick={toggleChat}
               >
                 <Icon name="chat" size={17} />
-                {sideView === "notes" ? "笔记" : "对话"}
+                {sideView === "notes" ? "笔记" : sideView === "bookmarks" ? "书签" : "对话"}
               </button>}
-              {narrow && <div className="mobile-reading-tabs" aria-label="阅读面板"><button aria-pressed={!mobileChat} onClick={() => setMobileChat(false)}>原文</button><button aria-pressed={mobileChat && sideView === "chat"} onClick={() => { setSideView("chat"); setMobileChat(true); }}>对话</button><button aria-pressed={mobileChat && sideView === "notes"} onClick={() => openNotes()}>笔记</button></div>}
+              {narrow && <div className="mobile-reading-tabs" aria-label="阅读面板"><button aria-pressed={!mobileChat} onClick={() => setMobileChat(false)}>原文</button><button aria-pressed={mobileChat && sideView === "chat"} onClick={() => { setSideView("chat"); setMobileChat(true); }}>对话</button><button aria-pressed={mobileChat && sideView === "notes"} onClick={() => openNotes()}>笔记</button><button aria-pressed={mobileChat && sideView === "bookmarks"} onClick={openBookmarks}>书签</button></div>}
             </>
           )}
           <details className="popover help-menu"><summary aria-label="帮助"><Icon name="info" size={18} /></summary><div className="popover-panel"><button onClick={event => manual.open(undefined, event.currentTarget)}>使用手册</button><button onClick={() => setGuide(true)}>阅读引导</button><button onClick={() => setShortcutOpen(true)}>快捷键</button><button onClick={() => setSettings(true)}>连接与环境检查</button></div></details>
@@ -693,9 +704,10 @@ function App() {
                     onChange={value => { setExpanded(false); setChatWidth(value); }}
                   />
                 )}
-                <div className="side-tabs" aria-label="阅读侧栏"><button aria-pressed={sideView === "chat"} onClick={() => setSideView("chat")}>对话</button><button aria-pressed={sideView === "notes"} onClick={() => { setSideView("notes"); setExpanded(false); }}>笔记</button><span className="flex-space" />{sideView === "notes" && <button aria-label="收起笔记" onClick={closeChat}><Icon name="close" size={16} /></button>}</div>
+                <div className="side-tabs" aria-label="阅读侧栏"><button aria-pressed={sideView === "chat"} onClick={() => setSideView("chat")}>对话</button><button aria-pressed={sideView === "notes"} onClick={() => { setSideView("notes"); setExpanded(false); }}>笔记</button><button aria-pressed={sideView === "bookmarks"} onClick={() => { setSideView("bookmarks"); setExpanded(false); }}>书签</button><span className="flex-space" />{sideView === "notes" && <button aria-label="收起笔记" onClick={closeChat}><Icon name="close" size={16} /></button>}{sideView === "bookmarks" && <button aria-label="收起书签" onClick={closeChat}><Icon name="close" size={16} /></button>}</div>
                 <div className="side-pane" hidden={sideView !== "chat"}><ChatPane r={r} onClose={closeChat} expanded={expanded} onExpand={setExpanded} /></div>
                 <div className="side-pane" hidden={sideView !== "notes"}><NotesPane r={r} notes={notes} onNavigate={() => { if (narrow) setMobileChat(false); }} /></div>
+                <div className="side-pane" hidden={sideView !== "bookmarks"}><BookmarksPane r={r} b={bookmarks} onNavigate={() => { if (narrow) setMobileChat(false); }} /></div>
               </div>
             </main>
           )}
@@ -748,6 +760,10 @@ function App() {
                 />
                 <span>/ {r.doc?.pages || 0} 页</span>
               </label>
+              {r.doc && (() => {
+                const marked = bookmarks.at(r.doc.id, r.doc.page);
+                return <button className={`page-bookmark${marked ? " marked" : ""}`} title={marked ? `书签：${marked.title}` : "为这一页加书签 (M)"} aria-label={marked ? `本页书签：${marked.title}` : "为这一页加书签"} onClick={actions.bookmark}><Icon name="bookmark" size={15} /></button>;
+              })()}
               <Tool
                 icon="right"
                 title="下一页 (→ / Page Down)"
@@ -755,6 +771,12 @@ function App() {
                 disabled={!r.doc || r.doc.page === r.doc.pages}
                 onClick={actions.next}
               />
+              {bookmarks.returnTo && r.workspaceView === "reading" && (
+                <span className="return-chip">
+                  <button onClick={bookmarks.goBack} title="回到跳转前的位置"><Icon name="left" size={12} /><span>返回{bookmarks.returnTo.documentId !== r.docId ? ` ${r.documents.find(d => d.id === bookmarks.returnTo!.documentId)?.name.replace(/\.pdf$/i, "") || ""}` : ""}第 {bookmarks.returnTo.page} 页</span></button>
+                  <button className="return-dismiss" aria-label="不再显示返回" onClick={() => bookmarks.setReturnTo(undefined)}>×</button>
+                </span>
+              )}
             </div>
             {r.doc && (
               <details className="popover index-info">
@@ -1133,8 +1155,9 @@ function App() {
         </div>
       )}
     </div>
+    {bookmarks.peek && r.workspaceView === "reading" && <BookmarkPeek r={r} b={bookmarks} />}
     {manual.route && <ManualPage route={manual.route} onClose={manual.close} />}
-    </>
+    </BookmarksContext.Provider>
   );
 }
 createRoot(document.getElementById("root")!).render(<App />);

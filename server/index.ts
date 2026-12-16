@@ -1,4 +1,5 @@
 import express from "express";
+import { bookmarkRoutes } from "./bookmarks.ts";
 import multer from "multer";
 import { randomUUID, createHash, randomBytes } from "node:crypto";
 import { mkdirSync, existsSync } from "node:fs";
@@ -126,6 +127,7 @@ app.use("/api", (req, res, next) => {
 app.use(express.json({ limit: "1mb" }));
 aiRoutes(app, aiConfig, events);
 researchRoutes(app, research, external, artifacts, events);
+bookmarkRoutes(app, store);
 const pdfPath = (id: string) => path.join(dir, "pdfs", `${id}.pdf`);
 const uuid = z.string().uuid();
 const rect = z.tuple([

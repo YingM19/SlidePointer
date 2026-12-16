@@ -1,8 +1,10 @@
 import { useEffect, useRef } from "react";
 import type { Reader } from "./useReader.ts";
 import { renderUrl } from "./api.ts";
-import { Tool } from "./controls.tsx";
+import { Icon, Tool } from "./controls.tsx";
+import { useBookmarkContext } from "./useBookmarks.ts";
 export function Navigation({ r }: { r: Reader }) {
+  const bookmarks = useBookmarkContext();
   const current = useRef<HTMLButtonElement>(null);
   const search = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -86,23 +88,27 @@ export function Navigation({ r }: { r: Reader }) {
         </div>
       ) : (
         <div className="thumbnails" aria-label="缩略图导航">
-          {Array.from({ length: r.doc.pages }, (_, i) => i + 1).map((n) => (
+          {Array.from({ length: r.doc.pages }, (_, i) => i + 1).map((n) => {
+            const marked = bookmarks?.at(r.doc!.id, n);
+            return (
             <button
               ref={n === r.doc!.page ? current : undefined}
               key={n}
-              aria-label={`跳到第 ${n} 页`}
+              aria-label={`跳到第 ${n} 页${marked ? `（书签：${marked.title}）` : ""}`}
+              title={marked ? `书签：${marked.title}` : undefined}
               aria-current={n === r.doc!.page ? "page" : undefined}
               className={n === r.doc!.page ? "active" : ""}
               onClick={() => r.go(n)}
             >
-              <span>{n}</span>
+              <span>{n}{marked && <Icon name="bookmark" size={12} />}</span>
               <img
                 src={renderUrl(r.doc!.id, n, 0, undefined, true)}
                 loading="lazy"
                 alt=""
               />
             </button>
-          ))}
+            );
+          })}
         </div>
       )}
     </aside>
