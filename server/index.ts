@@ -13,11 +13,9 @@ import { AIConfig } from "./ai-config.ts";
 import { AIRuntime, contextPrompt, type AIWorker } from "./ai-runtime.ts";
 import { aiRoutes } from "./ai-routes.ts";
 import { ExternalServices } from "./ai-external.ts";
-import { ArtifactStore } from "./ai-artifacts.ts";
-import { ResearchService } from "./ai-research.ts";
-import { researchRoutes } from "./research-routes.ts";
-import { ResearchTools } from "./ai-tool-broker.ts";
-import type { ResearchRun } from "../shared/ai.ts";
+import { aiToolRoutes } from "./ai-tool-routes.ts";
+import { ChatTools } from "./ai-tool-broker.ts";
+import type { ToolTask } from "../shared/ai.ts";
 import { Codex, redact } from "./codex.ts";
 import { setClaudeWorkspace } from "./claude-code.ts";
 import { setAgyWorkspace, isAgySession, type AgySessionWorker } from "./antigravity.ts";
@@ -69,8 +67,6 @@ const runtime = new AIRuntime(aiConfig);
 const tasks = new Map<string, AbortController>();
 const scheduler = new Scheduler(2);
 const external = new ExternalServices(aiConfig);
-const artifacts = new ArtifactStore(store, () => events.emit("research"));
-const research = new ResearchService(aiConfig, runtime, external, artifacts, scheduler, () => events.emit("research"));
 const app = express(),
   port = Number(process.env.PORT || defaultPort),
   origin = `http://127.0.0.1:${port}`,
@@ -126,7 +122,7 @@ app.use("/api", (req, res, next) => {
 });
 app.use(express.json({ limit: "1mb" }));
 aiRoutes(app, aiConfig, events);
-researchRoutes(app, research, external, artifacts, events);
+aiToolRoutes(app, aiConfig, external);
 bookmarkRoutes(app, store);
 const pdfPath = (id: string) => path.join(dir, "pdfs", `${id}.pdf`);
 const uuid = z.string().uuid();
@@ -684,8 +680,7 @@ async function execute(t: Turn, reuse = false) {
   const started = Date.now();
   const controller = new AbortController();
   let worker: AIWorker | undefined;
-  let broker: ResearchTools | undefined;
-  let workspaceTask: ResearchRun | undefined;
+  let broker: ChatTools | undefined;
   let release: (() => void) | undefined;
   tasks.set(t.id, controller);
   const stopped = () => {
@@ -809,11 +804,10 @@ async function execute(t: Turn, reuse = false) {
         contextSnapshotId: s.contextSnapshotId,
       },
     };
-    const now = new Date().toISOString();
-    workspaceTask = { id: t.id, courseId: s.courseId, documentId: d.id, page: s.page, scope: s.scope, title: t.question.slice(0, 70), goal: t.question, settings: { ...resolved.settings, assistantSnapshot: s.assistantSnapshot }, assistant: s.assistantSnapshot, context: s.aiContext, state: "running", mode: "research", steps: [], messages: [], answer: "", sources: s.sources, artifactIds: store.all<import("../shared/ai.ts").ResearchArtifact>("aiArtifact").filter(a => a.runId === t.id).map(a => a.id), calls: 0, callLimit: 20, elapsedMs: 0, timeLimitMs: 15 * 60000, createdAt: now, updatedAt: now };
-    if (s.agentTools !== false || s.webSearch) broker = new ResearchTools(workspaceTask, external, artifacts, () => {
-      if (workspaceTask!.artifactIds.length) { store.put("aiResearch", workspaceTask!); events.emit("research"); }
-    }, undefined, { contextSnapshotId: s.contextSnapshotId, extraPages: s.extraPages });
+    if (s.agentTools !== false || s.webSearch) {
+      const task: ToolTask = { id: t.id, courseId: s.courseId, documentId: d.id, page: s.page, scope: s.scope, settings: { ...resolved.settings, assistantSnapshot: s.assistantSnapshot }, assistant: s.assistantSnapshot, context: s.aiContext, steps: [], sources: s.sources };
+      broker = new ChatTools(task, external, () => {}, undefined, { contextSnapshotId: s.contextSnapshotId, extraPages: s.extraPages });
+    }
     worker = runtime.worker(resolved.connection, options, { ...resolved.settings, assistantSnapshot: s.assistantSnapshot }, broker);
     update(t);
     try {
@@ -977,7 +971,6 @@ async function execute(t: Turn, reuse = false) {
   } finally {
     t.durationMs = Date.now() - started;
     broker?.close();
-    if (workspaceTask?.artifactIds.length) { workspaceTask.answer = t.answer; workspaceTask.state = t.state === "completed" ? "completed" : t.state === "stopped" ? "stopped" : "failed"; workspaceTask.sources = [...new Map([...workspaceTask.sources, ...(t.toolSources || [])].map(s => [s.id, s])).values()]; workspaceTask.elapsedMs = t.durationMs; workspaceTask.updatedAt = new Date().toISOString(); store.put("aiResearch", workspaceTask); events.emit("research"); }
     aiConfig.usage({ connectionId: t.connectionId || t.snapshot.connectionId || "codex", model: t.model || t.snapshot.model || "unknown", taskId: t.id, taskKind: t.readingSessionId ? "reading" : "chat", durationMs: t.durationMs, state: t.state === "completed" ? "completed" : t.state === "stopped" ? "stopped" : "failed", error: t.error, ...t.tokenUsage });
     await worker?.shutdown();
     for (const tool of t.tools || [])
@@ -1128,7 +1121,6 @@ const shutdown = () => {
   imports.close();
   courses.close();
   knowledge.close();
-  research.close();
   for (const c of tasks.values()) c.abort();
   ai.close();
   server.close();

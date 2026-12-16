@@ -11,7 +11,6 @@ export const manualEntries: ManualEntry[] = [
   { id: "notes", group: "理解与整理", keywords: "笔记 记录 摘录 收藏 自动保存 复习 恢复" },
   { id: "overview", group: "理解与整理", keywords: "总览 整理 章节 汇总 总结 暂停 重试 思维导图 导图 节点 大纲 SVG PNG JSON Markdown" },
   { id: "history", group: "理解与整理", keywords: "历史 会话 对话 归档 分支 重新回答 导出" },
-  { id: "research", group: "深入使用", keywords: "研究 成果 报告 对比 核查 提纲 题目 版本" },
   { id: "settings", group: "深入使用", keywords: "连接 设置 API Codex ChatGPT 本地模型 助手 记忆 用量 MCP 联网" },
   { id: "help", group: "深入使用", keywords: "常见问题 故障 失败 扫描件 OCR 备份 迁移 数据 隐私" },
 ];

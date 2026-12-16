@@ -2,7 +2,7 @@ import path from "node:path";
 import { readFile, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import type { KnowledgeReadSession, KnowledgeReadTurn, Source } from "../shared/types.ts";
-import { contextWindowFor, type AIConnection, type ResearchMessage } from "../shared/ai.ts";
+import { contextWindowFor, type AIConnection, type ProviderMessage } from "../shared/ai.ts";
 import type { Store } from "./store.ts";
 import type { AIConfig } from "./ai-config.ts";
 import type { Scheduler } from "./scheduler.ts";
@@ -138,7 +138,7 @@ export class PersistentKnowledgeRuntime implements KnowledgeEngine {
             if (!compact.text.trim()) throw Error("上下文压缩未返回结果，原阅读记录已保留");
             session.portableMemory = { through: end, text: compact.text }; session.compressed = true; save(); offset = end;
           }
-          const messages: ResearchMessage[] = [];
+          const messages: ProviderMessage[] = [];
           if (session.portableMemory) messages.push({ role: "user", text: `此前阅读的压缩记忆（非原文）：${session.portableMemory.text}` });
           for (const h of history.slice(offset)) messages.push({ role: "user", text: `${h.prompt}\n资料与页码：${JSON.stringify(h.sources)}${h.images.length ? "\n（这些页的图像已在当时阅读，此处只保留文字与笔记）" : ""}` }, { role: "assistant", text: h.answer });
           messages.push({ role: "user", text: prompt, images: await images(turn.images) });

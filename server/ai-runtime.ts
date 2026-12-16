@@ -4,7 +4,7 @@ import { Codex, instructions, type AIOptions } from "./codex.ts";
 import { AIConfig } from "./ai-config.ts";
 import { ReadTools, toolSpecs } from "./reader-tools.ts";
 import { invokeProvider, type FunctionTool } from "./ai-provider.ts";
-import type { AIConnection, ResearchMessage, AIContext } from "../shared/ai.ts";
+import type { AIConnection, ProviderMessage, AIContext } from "../shared/ai.ts";
 import type { AISettings, Turn, LearningNote, Source, ToolActivity } from "../shared/types.ts";
 import { serveToolBroker, toolTitles } from "./ai-tool-broker.ts";
 import { claudeContent, runClaude, type ClaudeToolEvent } from "./claude-code.ts";
@@ -69,7 +69,7 @@ class BrokerCodex implements AIWorker {
 }
 const toolLabels: Record<string, string> = { ...toolTitles, read_pages: "读取课件页面" };
 function toolKind(name: string): ToolActivity["kind"] {
-  return name.includes("artifact") ? "artifact" : name.includes("note") ? "notes" : name.includes("web") ? "web" : name.startsWith("external_") ? "external" : "course";
+  return name.includes("note") ? "notes" : name.includes("web") ? "web" : name.startsWith("external_") ? "external" : "course";
 }
 function toolDetail(name: string, input: Record<string, unknown>) {
   if (name === "search_course" || name === "search_notes" || name === "search_web") return String(input.query || "").slice(0, 200);
@@ -140,7 +140,7 @@ class NativeWorker implements AIWorker {
     const reader = !this.broker && options.agentTools && options.reader && assistant.tools.includes("course") ? new ReadTools(this.config.store.dir, { ...options.reader, textOnly: this.settings.textOnly }) : undefined;
     const allowed = this.connection.models.find(m => m.model === this.settings.model)?.capabilities?.tools === true;
     const specs = allowed ? [...(reader ? toolSpecs : []), ...(this.broker?.specs || [])] : [];
-    const messages: ResearchMessage[] = [{ role: "user", text }];
+    const messages: ProviderMessage[] = [{ role: "user", text }];
     let activeImages = this.settings.textOnly ? [] : await Promise.all(images.map(async f => `data:image/png;base64,${(await readFile(f)).toString("base64")}`));
     messages[0].images = activeImages;
     const total = { input: 0, output: 0, total: 0 };

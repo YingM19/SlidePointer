@@ -7,8 +7,8 @@ import { manualEntries, manualHref, parseManual, readManualRoute, searchManual }
 const sources = manualEntries.map(entry => ({ entry, text: readFileSync(new URL(`../docs/manual/${entry.id}.md`, import.meta.url), "utf8") }));
 const articles = sources.map(({ entry, text }) => parseManual(entry, text));
 
-test("十章手册的目录、深链接与本地图片均有效", () => {
-  assert.equal(articles.length, 10);
+test("九章手册的目录、深链接与本地图片均有效", () => {
+  assert.equal(articles.length, 9);
   for (const { entry, text } of sources) {
     const article = articles.find(a => a.id === entry.id)!;
     assert.ok(article.title && article.summary && article.sections.length >= 3);

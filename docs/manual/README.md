@@ -9,9 +9,8 @@
 5. [笔记与复习](notes.md)
 6. [总览与章节整理](overview.md)
 7. [历史与会话](history.md)
-8. [研究与成果](research.md)
-9. [连接与设置](settings.md)
-10. [常见问题与数据](help.md)
+8. [连接与设置](settings.md)
+9. [常见问题与数据](help.md)
 
 ## 维护方式
 

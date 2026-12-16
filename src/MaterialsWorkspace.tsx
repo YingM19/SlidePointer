@@ -33,7 +33,7 @@ export function MaterialsWorkspace({
     } | null>(null),
     [deleteChats, setDeleteChats] = useState(false),
     [removed, setRemoved] = useState("");
-  const [courseImpact, setCourseImpact] = useState<{ id: string; name: string; chapters: number; root?: string; knowledge: number; mindMaps: number; memories: number; conversations: number; notes: number; research: number } | null>(null);
+  const [courseImpact, setCourseImpact] = useState<{ id: string; name: string; chapters: number; root?: string; knowledge: number; mindMaps: number; memories: number; conversations: number; notes: number } | null>(null);
   const perform = async (fn: () => Promise<void>) => {
     setBusy(true);
     setMessage("");
@@ -171,7 +171,7 @@ export function MaterialsWorkspace({
               <div className="delete-impact" role="alertdialog" aria-label="确认删除课程">
                 <h3>删除课程“{courseImpact.name}”？</h3>
                 <p>将删除课程本身、{courseImpact.knowledge} 份章节整理结果、{courseImpact.mindMaps} 份整课导图和 {courseImpact.memories} 条仅用于本课程的学习背景{courseImpact.root ? "，并停止监听绑定目录" : ""}。删除后不能恢复。</p>
-                <p>{courseImpact.chapters} 份课件保留在「全部资料」中，硬盘原文件不受影响。本课程的 {courseImpact.conversations} 个对话、{courseImpact.notes} 条笔记和 {courseImpact.research} 项研究记录会保留，转为独立课件的记录。</p>
+                <p>{courseImpact.chapters} 份课件保留在「全部资料」中，硬盘原文件不受影响。本课程的 {courseImpact.conversations} 个对话和 {courseImpact.notes} 条笔记会保留，转为独立课件的记录。</p>
                 <div>
                   <button disabled={busy} onClick={() => setCourseImpact(null)}>取消</button>
                   <button className="danger" disabled={busy} onClick={() => void perform(async () => {

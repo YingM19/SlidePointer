@@ -20,7 +20,7 @@ import type {
   Turn,
   Bookmark,
 } from "../shared/types.ts";
-import type { AIMemory, ResearchArtifact, ResearchRun } from "../shared/ai.ts";
+import type { AIMemory } from "../shared/ai.ts";
 
 export class Lifecycle {
   private cleaning = new Set<string>();
@@ -80,8 +80,6 @@ export class Lifecycle {
       conversations: of<Conversation>("conversation"),
       notes: of<LearningNote>("note"),
       bookmarks: of<Bookmark>("bookmark"),
-      research: of<ResearchRun>("aiResearch"),
-      artifacts: of<ResearchArtifact>("aiArtifact"),
     };
   }
   impactCourse(id: string) {
@@ -97,14 +95,12 @@ export class Lifecycle {
       memories: r.memories.length,
       conversations: r.conversations.length,
       notes: r.notes.filter((n) => !n.deletedAt).length,
-      research: r.research.length + r.artifacts.filter((a) => !a.deletedAt).length,
       originalFilesUntouched: true,
     };
   }
   deleteCourse(id: string, forget: (id: string) => void, cancelKnowledge: (id: string) => void) {
     if (!this.store.get<Course>("course", id)) return { deleted: true };
     const r = this.courseRecords(id);
-    if (r.research.some((x) => ["queued", "running"].includes(x.state))) throw Error("本课程有正在进行的研究任务，请先停止后再删除课程");
     forget(id);
     for (const k of r.knowledge) if (k.state === "building") cancelKnowledge(k.id);
     this.store.transaction(() => {
@@ -119,8 +115,6 @@ export class Lifecycle {
       detach("conversation", r.conversations);
       detach("note", r.notes);
       detach("bookmark", r.bookmarks);
-      detach("aiResearch", r.research);
-      detach("aiArtifact", r.artifacts);
       if (r.notes.length) this.store.put("meta", { id: "notes", version: (this.store.get<{ version: number }>("meta", "notes")?.version || 0) + 1 });
     });
     this.collect();
