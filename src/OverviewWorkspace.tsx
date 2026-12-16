@@ -8,7 +8,7 @@ import { RichAnswer } from "./RichAnswer.tsx";
 import { Icon } from "./controls.tsx";
 import { CourseImports } from "./CourseImports.tsx";
 import { requestOpenNote } from "./useNotes.ts";
-import { ModelSelect, selectedModel, ProfileButtons } from "./AIControls.tsx";
+import { ModelSelect, selectedModel } from "./AIControls.tsx";
 import { defaultEffort, modelEfforts } from "../shared/ai.ts";
 import { plainPreview } from "../shared/markdown.ts";
 import { ReadingSeedLabel } from "./ReadingSeedLabel.tsx";
@@ -83,7 +83,7 @@ export function OverviewWorkspace({ r, windows: w, onCreate }: { r: Reader; wind
         <select aria-label="整理范围" value={scope} disabled={building} onChange={e => setScope(e.target.value)}><option value="current">当前章节</option><option value="selected">所选章节</option><option value="all">全部章节</option></select>
         {scope === "selected" && <button disabled={building || !course.selectedDocumentIds.length} onClick={() => setSelected(allSelected ? [] : [...course.selectedDocumentIds])}>{allSelected ? "全不选" : "全选"}</button>}
         <details className="popover"><summary aria-label="整理设置"><Icon name="settings" size={18} /></summary><div className="popover-panel overview-settings">
-          <ProfileButtons ai={r.ai} onChange={value => !building && setSettings(value)} /><label>模型<ModelSelect models={r.models} value={settings} ai={r.ai} onChange={value => !building && setSettings({ ...settings, ...value })} /></label>
+          <label>模型<ModelSelect models={r.models} value={settings} ai={r.ai} onChange={value => !building && setSettings({ ...settings, ...value })} /></label>
           <label>思考强度<select aria-label="整理思考强度" value={settings.reasoningEffort || defaultEffort(model)} disabled={building} onChange={e => setSettings({ ...settings, reasoningEffort: e.target.value })}>{!settings.reasoningEffort && !defaultEffort(model) && <option value="">模型默认</option>}{modelEfforts(model).map(e => <option key={e}>{e}</option>)}</select></label>
           <label>已有结果<select aria-label="缓存使用方式" value={force ? "force" : "reuse"} disabled={building} onChange={e => setForce(e.target.value === "force")}><option value="reuse">复用相同设置的结果</option><option value="force">重新分析</option></select></label>
         </div></details>

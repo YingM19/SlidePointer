@@ -54,9 +54,6 @@
 .ai-capability-fields label { display: flex; flex-direction: column; gap: 6px; }
 .ai-center-section, .ai-center-empty { overflow-y: auto; padding: 26px 30px; flex: 1; min-height: 0; }
 .ai-center-empty button { display: block; margin-top: 14px; }
-.ai-profile-card { padding: 18px; border: 1px solid #e9e4d9; border-radius: 9px; margin: 16px 0; }
-.ai-profile-card > select { margin-bottom: 10px; }
-.ai-profile-card .ai-toggle { display: inline-flex; margin: 14px 18px 0 0; }
 .ai-memory-list { display: flex; flex-direction: column; margin: 18px 0; }
 .ai-memory-list > div { display: flex; justify-content: space-between; border-bottom: 1px solid #eee8dd; padding: 8px 0; gap: 12px; align-items: center; }
 .ai-memory-list > div > button:first-child { text-align: left; display: flex; flex-direction: column; gap: 6px; border: 0; background: none; flex: 1; min-width: 0; }
@@ -103,12 +100,6 @@
 .ai-capabilities { font-size: 10px; color: #78846a; }
 .ai-favorite { background: none; border: 0; font-size: 18px; color: #9b8058; padding: 10px; }
 .ai-manage-link { margin-top: 10px; background: transparent; border: 0; font-size: 11px; color: #8b6249; }
-.ai-profile-buttons { display: flex; flex-wrap: wrap; gap: 6px; padding-bottom: 12px; }
-.ai-profile-buttons button { font-size: 11px; }
-.ai-profile-buttons { align-items: center; }
-.ai-profile-buttons > span { font-size: 12px; color: #8c8f7c; margin-right: 4px; }
-.ai-profile-setup { display: block; border: 0; background: transparent; color: #8c6a4f; font-size: 12px; padding: 4px 8px 10px; text-align: left; cursor: pointer; }
-.ai-profile-setup:hover { text-decoration: underline; }
 .composer-bottom { gap: 5px; }
 .composer-bottom > select { border: 0; background: transparent; font-size: 11px; color: #7a786a; padding: 4px; min-width: 0; max-width: 32%; }
 .composer-bottom > .model-trigger { flex: 1; min-width: 0; max-width: 45%; }

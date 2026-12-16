@@ -51,7 +51,6 @@ export interface AIUserPreferences {
   favorites: string[];
   recent: string[];
   names: Record<string, string>;
-  profiles: Record<"quick" | "deep" | "batch", AISettings>;
   // The user's own model order (modelKey list); models not in it follow in their usual order.
   modelOrder?: string[];
 }
@@ -224,7 +223,6 @@ export function moveModel<T extends { connectionId?: string; model: string }>(mo
   [keys[i], keys[j]] = [keys[j], keys[i]];
   return keys;
 }
-export const profileLabels = { quick: "快速解释", deep: "深入分析", batch: "批量整理" };
 export function builtinAssistants(): AssistantProfile[] {
   return [
     ["explain", "课程讲解", "把概念讲清楚，联系原文与例子。", "先直接回答，再按需要补充解释和一个恰当例子。区分原文与补充，不机械套用长篇模板。"],

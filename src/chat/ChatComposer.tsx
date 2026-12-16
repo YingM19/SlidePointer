@@ -9,7 +9,7 @@ import type { Reader } from "../useReader.ts";
 import { api, renderUrl } from "../api.ts";
 import { Icon } from "../controls.tsx";
 import type { AnswerLength, Scope } from "../../shared/types.ts";
-import { ModelList, ProfileButtons, effortLabel } from "../AIControls.tsx";
+import { ModelList, effortLabel } from "../AIControls.tsx";
 import { currentModel, defaultEffort, modelEfforts } from "../../shared/ai.ts";
 import { applyChatFont, chatFontSizes, readChatFont, saveChatFont, type ChatFont } from "../chatFont.ts";
 
@@ -527,7 +527,6 @@ export function ChatComposer({ r }: { r: Reader }) {
           )}
           {menu === "model" && (
             <>
-              <ProfileButtons ai={r.ai} onChange={v => r.patchDraft(v)} />
               {/* Effort belongs to the chosen model, so it is set right where the model is. */}
               {modelEfforts(selected).length > 0 && (
                 <div className="effort-picker" role="group" aria-label="思考强度">

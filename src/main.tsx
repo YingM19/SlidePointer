@@ -137,7 +137,7 @@ function App() {
     if (narrow) setMobileChat(true); else setChatOpen(true);
   };
   useEffect(() => {
-    // An event may name the connection-center tab to open, e.g. "profiles".
+    // An event may name the connection-center tab to open, e.g. "usage".
     const connection = (event: Event) => { setSettingsTab((event as CustomEvent<string | undefined>).detail || "connections"); setSettings(true); };
     const chat = () => { setSideView("chat"); if (narrow) setMobileChat(true); else setChatOpen(true); };
     const open = (event: Event) => openNotes((event as CustomEvent<string>).detail);

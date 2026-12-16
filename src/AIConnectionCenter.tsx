@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import type { Reader } from "./useReader.ts";
 import { api } from "./api.ts";
-import { connectionPresets, modelEfforts, profileLabels, type AIConnection, type ConnectionStatus, type AIMemory, type AIUsage } from "../shared/ai.ts";
+import { connectionPresets, modelEfforts, type AIConnection, type ConnectionStatus, type AIMemory, type AIUsage } from "../shared/ai.ts";
 import type { AIModel, AISettings } from "../shared/types.ts";
-import { ModelSelect, ProfileButtons, AssistantSelect, selectedModel, effortLabel } from "./AIControls.tsx";
+import { ModelSelect, selectedModel, effortLabel } from "./AIControls.tsx";
 import { AIToolSettings } from "./AIToolSettings.tsx";
 
 const protocols = { codex: "Codex 订阅", "claude-code": "Claude Code 订阅", antigravity: "Antigravity 订阅", openai: "OpenAI Responses", anthropic: "Anthropic Messages", gemini: "Gemini", compatible: "OpenAI 兼容" };
@@ -14,10 +14,9 @@ export function AIConnectionCenter({ r, environment, initialTab = "connections" 
   const select = (id: string, text = "") => { setSelected(id); setNotice(text); };
   return <div className="ai-center">
     <div className="ai-center-intro"><h2>AI 设置</h2><p>连接模型服务，选择适合当前问题的模型。</p></div>
-    <nav className="ai-center-tabs" aria-label="AI 设置分类">{[["connections", "模型连接"], ["profiles", "常用配置"], ["memory", "学习背景"], ["usage", "用量"], ["tools", "工具扩展"], ["environment", "环境"]].map(([id, name]) => <button key={id} aria-current={tab === id ? "page" : undefined} onClick={() => setTab(id)}>{name}</button>)}</nav>
+    <nav className="ai-center-tabs" aria-label="AI 设置分类">{[["connections", "模型连接"], ["memory", "学习背景"], ["usage", "用量"], ["tools", "工具扩展"], ["environment", "环境"]].map(([id, name]) => <button key={id} aria-current={tab === id ? "page" : undefined} onClick={() => setTab(id)}>{name}</button>)}</nav>
     {!config ? <div className="ai-center-empty">{r.ai.error || "正在读取 AI 设置…"}<button onClick={() => void r.ai.refresh()}>重新加载</button></div> : <>
       {tab === "connections" && <div className="ai-center-columns"><aside className="ai-connection-nav" aria-label="模型连接">{config.connections.map(c => <button key={c.id} aria-current={selected === c.id ? "true" : undefined} onClick={() => select(c.id)}><strong>{c.name}</strong><small>{!c.enabled ? "已关闭" : c.protocol === "codex" ? "本机套餐" : c.status === "ready" ? "已连接" : c.status === "error" ? "连接需检查" : "尚未检查"}</small>{config.preferences.defaultConnectionId === c.id && <span className="ai-default-badge">默认</span>}</button>)}<button className="ai-add-connection" onClick={() => select("new")}>＋ 添加连接</button></aside><ConnectionEditor key={selected} r={r} connection={config.connections.find(c => c.id === selected)} notice={notice} onSelected={select} /></div>}
-      {tab === "profiles" && <ProfilesEditor r={r} />}
       {tab === "memory" && <MemoryEditor r={r} />}
       {tab === "usage" && <UsagePanel />}
       {tab === "tools" && <AIToolSettings r={r} />}
@@ -77,10 +76,6 @@ function ConnectionEditor({ r, connection, notice, onSelected }: { r: Reader; co
     </div>
     {connection && !codex && <details className="ai-advanced"><summary>删除连接</summary><p>历史对话会保留。该连接将不能继续生成。</p><button className="danger" disabled={busy} onClick={() => void action(async () => { await api(`/ai/connections/${connection.id}`, { method: "DELETE" }); await r.ai.refresh(); await r.loadModels(); onSelected("codex"); })}>删除此连接及保存的密钥</button></details>}
   </section>;
-}
-function ProfilesEditor({ r }: { r: Reader }) {
-  const [profiles, setProfiles] = useState(r.ai.config!.preferences.profiles), [message, setMessage] = useState("");
-  return <div className="ai-center-section"><h3>常用工作方式</h3><p className="muted">分别指定模型和参数，问答时一键使用。</p>{(Object.entries(profileLabels) as [keyof typeof profileLabels, string][]).map(([id, title]) => <div className="ai-profile-card" key={id}><h4>{title}</h4>{!profiles[id].model && <p className="muted">尚未设置：选择模型后保存，问答、章节整理和导图中才会出现这个按钮。</p>}<ModelSelect models={r.models} value={profiles[id]} ai={r.ai} onChange={value => setProfiles(p => ({ ...p, [id]: { ...p[id], ...value } }))} /><AssistantSelect ai={r.ai} value={profiles[id]} onChange={value => setProfiles(p => ({ ...p, [id]: { ...p[id], ...value } }))} /><label className="ai-field">思考强度<select value={profiles[id].reasoningEffort || ""} onChange={e => setProfiles(p => ({ ...p, [id]: { ...p[id], reasoningEffort: e.target.value || undefined } }))}><option value="">模型默认</option>{modelEfforts(selectedModel(r.models, profiles[id], r.ai.config?.preferences.defaultConnectionId)).map(e => <option key={e} value={e}>{effortLabel(e)}</option>)}</select></label><label className="ai-toggle"><input type="checkbox" checked={profiles[id].agentTools !== false} onChange={e => setProfiles(p => ({ ...p, [id]: { ...p[id], agentTools: e.target.checked } }))} />允许助手调用工具</label><label className="ai-toggle"><input type="checkbox" checked={!!profiles[id].textOnly} onChange={e => setProfiles(p => ({ ...p, [id]: { ...p[id], textOnly: e.target.checked } }))} />仅使用文字</label><label className="ai-toggle"><input type="checkbox" checked={!!profiles[id].webSearch} onChange={e => setProfiles(p => ({ ...p, [id]: { ...p[id], webSearch: e.target.checked } }))} />联网查阅</label></div>)}<button className="primary" onClick={() => void r.ai.savePreferences({ profiles }).then(() => setMessage("常用配置已保存")).catch(e => setMessage(e.message))}>保存配置</button>{message && <p role="status">{message}</p>}</div>;
 }
 function MemoryEditor({ r }: { r: Reader }) {
   const [items, setItems] = useState<AIMemory[]>([]), [draft, setDraft] = useState<Partial<AIMemory>>({ kind: "preference", title: "", text: "", courseId: r.courseId || undefined }), [error, setError] = useState("");
