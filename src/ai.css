@@ -54,10 +54,6 @@
 .ai-capability-fields label { display: flex; flex-direction: column; gap: 6px; }
 .ai-center-section, .ai-center-empty { overflow-y: auto; padding: 26px 30px; flex: 1; min-height: 0; }
 .ai-center-empty button { display: block; margin-top: 14px; }
-.ai-memory-list { display: flex; flex-direction: column; margin: 18px 0; }
-.ai-memory-list > div { display: flex; justify-content: space-between; border-bottom: 1px solid #eee8dd; padding: 8px 0; gap: 12px; align-items: center; }
-.ai-memory-list > div > button:first-child { text-align: left; display: flex; flex-direction: column; gap: 6px; border: 0; background: none; flex: 1; min-width: 0; }
-.ai-memory-list small { color: #8c8c7e; font-size: 11px; line-height: 1.6; }
 .ai-usage-table { overflow: auto; margin-top: 20px; }
 .ai-usage-table table { width: 100%; font-size: 12px; border-collapse: collapse; }
 .ai-usage-table th, .ai-usage-table td { padding: 12px 8px; text-align: left; border-bottom: 1px solid #eae5da; vertical-align: top; }

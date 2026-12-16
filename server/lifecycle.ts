@@ -20,7 +20,6 @@ import type {
   Turn,
   Bookmark,
 } from "../shared/types.ts";
-import type { AIMemory } from "../shared/ai.ts";
 
 export class Lifecycle {
   private cleaning = new Set<string>();
@@ -76,7 +75,6 @@ export class Lifecycle {
       knowledge: of<KnowledgeRevision>("knowledge"),
       courseMaps: maps.filter((m) => m.scope === "course"),
       documentMaps: maps.filter((m) => m.scope !== "course"),
-      memories: of<AIMemory>("aiMemory"),
       conversations: of<Conversation>("conversation"),
       notes: of<LearningNote>("note"),
       bookmarks: of<Bookmark>("bookmark"),
@@ -92,7 +90,6 @@ export class Lifecycle {
       root: c.root,
       knowledge: r.knowledge.length,
       mindMaps: r.courseMaps.length,
-      memories: r.memories.length,
       conversations: r.conversations.length,
       notes: r.notes.filter((n) => !n.deletedAt).length,
       originalFilesUntouched: true,
@@ -107,7 +104,6 @@ export class Lifecycle {
       this.store.remove("course", id);
       for (const k of r.knowledge) this.store.remove("knowledge", k.id);
       for (const m of r.courseMaps) this.store.remove("mindMap", m.id);
-      for (const m of r.memories) this.store.remove("aiMemory", m.id);
       const detach = <T extends { id: string; courseId?: string }>(kind: string, records: T[]) => {
         for (const record of records) this.store.put(kind, { ...record, courseId: undefined });
       };

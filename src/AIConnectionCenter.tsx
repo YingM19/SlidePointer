@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { Reader } from "./useReader.ts";
 import { api } from "./api.ts";
-import { connectionPresets, modelEfforts, type AIConnection, type ConnectionStatus, type AIMemory, type AIUsage } from "../shared/ai.ts";
+import { connectionPresets, modelEfforts, type AIConnection, type ConnectionStatus, type AIUsage } from "../shared/ai.ts";
 import type { AIModel, AISettings } from "../shared/types.ts";
 import { ModelSelect, selectedModel, effortLabel } from "./AIControls.tsx";
 import { AIToolSettings } from "./AIToolSettings.tsx";
@@ -14,10 +14,9 @@ export function AIConnectionCenter({ r, environment, initialTab = "connections" 
   const select = (id: string, text = "") => { setSelected(id); setNotice(text); };
   return <div className="ai-center">
     <div className="ai-center-intro"><h2>AI 设置</h2><p>连接模型服务，选择适合当前问题的模型。</p></div>
-    <nav className="ai-center-tabs" aria-label="AI 设置分类">{[["connections", "模型连接"], ["memory", "学习背景"], ["usage", "用量"], ["tools", "工具扩展"], ["environment", "环境"]].map(([id, name]) => <button key={id} aria-current={tab === id ? "page" : undefined} onClick={() => setTab(id)}>{name}</button>)}</nav>
+    <nav className="ai-center-tabs" aria-label="AI 设置分类">{[["connections", "模型连接"], ["usage", "用量"], ["tools", "工具扩展"], ["environment", "环境"]].map(([id, name]) => <button key={id} aria-current={tab === id ? "page" : undefined} onClick={() => setTab(id)}>{name}</button>)}</nav>
     {!config ? <div className="ai-center-empty">{r.ai.error || "正在读取 AI 设置…"}<button onClick={() => void r.ai.refresh()}>重新加载</button></div> : <>
       {tab === "connections" && <div className="ai-center-columns"><aside className="ai-connection-nav" aria-label="模型连接">{config.connections.map(c => <button key={c.id} aria-current={selected === c.id ? "true" : undefined} onClick={() => select(c.id)}><strong>{c.name}</strong><small>{!c.enabled ? "已关闭" : c.protocol === "codex" ? "本机套餐" : c.status === "ready" ? "已连接" : c.status === "error" ? "连接需检查" : "尚未检查"}</small>{config.preferences.defaultConnectionId === c.id && <span className="ai-default-badge">默认</span>}</button>)}<button className="ai-add-connection" onClick={() => select("new")}>＋ 添加连接</button></aside><ConnectionEditor key={selected} r={r} connection={config.connections.find(c => c.id === selected)} notice={notice} onSelected={select} /></div>}
-      {tab === "memory" && <MemoryEditor r={r} />}
       {tab === "usage" && <UsagePanel />}
       {tab === "tools" && <AIToolSettings r={r} />}
       {tab === "environment" && <div className="ai-center-section">{environment}</div>}
@@ -76,12 +75,6 @@ function ConnectionEditor({ r, connection, notice, onSelected }: { r: Reader; co
     </div>
     {connection && !codex && <details className="ai-advanced"><summary>删除连接</summary><p>历史对话会保留。该连接将不能继续生成。</p><button className="danger" disabled={busy} onClick={() => void action(async () => { await api(`/ai/connections/${connection.id}`, { method: "DELETE" }); await r.ai.refresh(); await r.loadModels(); onSelected("codex"); })}>删除此连接及保存的密钥</button></details>}
   </section>;
-}
-function MemoryEditor({ r }: { r: Reader }) {
-  const [items, setItems] = useState<AIMemory[]>([]), [draft, setDraft] = useState<Partial<AIMemory>>({ kind: "preference", title: "", text: "", courseId: r.courseId || undefined }), [error, setError] = useState("");
-  const load = () => api<AIMemory[]>(`/ai/memories${r.courseId ? `?courseId=${r.courseId}` : ""}`).then(setItems).catch(e => setError(e.message));
-  useEffect(() => { void load(); }, [r.courseId]);
-  return <div className="ai-center-section"><h3>明确保存的学习背景</h3><p className="muted">这些内容会出现在后续任务的上下文中，随时可以修改或删除。</p><div className="ai-memory-list">{items.map(m => <div key={m.id}><button onClick={() => setDraft(m)}><strong>{m.title}</strong><small>{m.courseId ? "当前课程" : "所有课程"} · {m.text.slice(0, 120)}</small></button><button aria-label={`删除 ${m.title}`} onClick={() => void api(`/ai/memories/${m.id}`, { method: "DELETE" }).then(load).catch(e => setError(e.message))}>删除</button></div>)}</div><label className="ai-field">类型<select value={draft.kind} onChange={e => setDraft({ ...draft, kind: e.target.value as AIMemory["kind"] })}><option value="preference">学习偏好</option><option value="glossary">课程术语</option><option value="goal">学习目标</option></select></label><label className="ai-field">名称<input value={draft.title} onChange={e => setDraft({ ...draft, title: e.target.value })} /></label><label className="ai-field">内容<textarea rows={4} value={draft.text} onChange={e => setDraft({ ...draft, text: e.target.value })} /></label>{r.courseId && <label className="ai-toggle"><input type="checkbox" checked={!!draft.courseId} onChange={e => setDraft({ ...draft, courseId: e.target.checked ? r.courseId : undefined })} />仅用于 {r.course?.name}</label>}{error && <p role="alert" className="turn-error">{error}</p>}<div className="ai-actions"><button className="primary" disabled={!draft.title?.trim() || !draft.text?.trim()} onClick={() => void api(draft.id ? `/ai/memories/${draft.id}` : "/ai/memories", { method: draft.id ? "PUT" : "POST", body: JSON.stringify(draft) }).then(async () => { await load(); setDraft({ kind: "preference", title: "", text: "", courseId: r.courseId || undefined }); }).catch(e => setError(e.message))}>{draft.id ? "保存修改" : "保存学习背景"}</button>{draft.id && <button onClick={() => setDraft({ kind: "preference", title: "", text: "", courseId: r.courseId || undefined })}>取消编辑</button>}</div></div>;
 }
 function UsagePanel() {
   const [items, setItems] = useState<AIUsage[]>([]), [error, setError] = useState(""), [filter, setFilter] = useState("");

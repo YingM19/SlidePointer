@@ -1,7 +1,7 @@
 import type { Express } from "express";
 import { z } from "zod";
 import { AIConfig } from "./ai-config.ts";
-import type { AIUsage, AIMemory } from "../shared/ai.ts";
+import type { AIUsage } from "../shared/ai.ts";
 import type { EventEmitter } from "node:events";
 
 export function aiRoutes(app: Express, config: AIConfig, events: EventEmitter) {
@@ -21,9 +21,5 @@ export function aiRoutes(app: Express, config: AIConfig, events: EventEmitter) {
     res.json(await config.check(String(req.params.id), body.model));
   });
   app.put("/api/ai/preferences", (req, res) => res.json(config.savePreferences(req.body)));
-  app.get("/api/ai/memories", (req, res) => res.json(config.memories(req.query.courseId ? String(req.query.courseId) : undefined)));
-  app.post("/api/ai/memories", (req, res) => res.json(config.saveMemory(undefined, req.body)));
-  app.put("/api/ai/memories/:id", (req, res) => { if (!config.store.get<AIMemory>("aiMemory", String(req.params.id))) throw Error("学习背景不存在"); res.json(config.saveMemory(String(req.params.id), req.body)); });
-  app.delete("/api/ai/memories/:id", (req, res) => { config.store.remove("aiMemory", String(req.params.id)); config.notify(); res.json({ ok: true }); });
   app.get("/api/ai/usage", (req, res) => res.json(config.store.all<AIUsage>("aiUsage").filter(u => !req.query.connectionId || u.connectionId === String(req.query.connectionId)).reverse().slice(0, 1000)));
 }

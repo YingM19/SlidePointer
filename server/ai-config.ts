@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import { builtinAssistants, contextWindowFor, defaultEffort, localCli, modelEfforts, modelKey, withKnownCapabilities, withPresetEfforts, type AIConnection, type AIUserPreferences, type AssistantProfile, type AIMemory, type AIUsage } from "../shared/ai.ts";
+import { builtinAssistants, contextWindowFor, defaultEffort, localCli, modelEfforts, modelKey, withKnownCapabilities, withPresetEfforts, type AIConnection, type AIUserPreferences, type AssistantProfile, type AIUsage } from "../shared/ai.ts";
 import type { AIModel, AISettings } from "../shared/types.ts";
 import { Store } from "./store.ts";
 import { Codex } from "./codex.ts";
@@ -127,7 +127,5 @@ export class AIConfig {
   saveAssistant(id: string | undefined, input: unknown) { const a = assistantSchema.parse(input), existing = id && this.store.get<AssistantProfile>("aiAssistant", id); const result = this.store.put("aiAssistant", { ...a, id: id || randomUUID(), builtin: existing ? existing.builtin : undefined, updatedAt: new Date().toISOString() }); this.notify(); return result; }
   preferences(): AIUserPreferences { return this.store.get("aiPreference", "preferences") || { id: "preferences", defaultConnectionId: "codex", favorites: [], recent: [], names: {} }; }
   savePreferences(input: unknown) { const v = z.object({ defaultConnectionId: z.string().max(100), favorites: z.array(z.string().max(400)).max(200), recent: z.array(z.string().max(400)).max(40), names: z.record(z.string().max(400), z.string().max(100)), modelOrder: z.array(z.string().max(400)).max(2000).optional() }).parse(input); this.connection(v.defaultConnectionId); const result = this.store.put("aiPreference", { ...v, id: "preferences" as const }); this.notify(); return result; }
-  memories(courseId?: string) { return this.store.all<AIMemory>("aiMemory").filter(m => !m.courseId || m.courseId === courseId); }
-  saveMemory(id: string | undefined, input: unknown) { const v = z.object({ courseId: z.string().uuid().optional(), kind: z.enum(["preference", "glossary", "goal"]), title: z.string().min(1).max(200), text: z.string().max(20000) }).parse(input); const result = this.store.put("aiMemory", { ...v, id: id || randomUUID(), updatedAt: new Date().toISOString() }); this.notify(); return result; }
   usage(value: Omit<AIUsage, "id" | "createdAt">) { this.store.put("aiUsage", { ...value, id: randomUUID(), createdAt: new Date().toISOString() }); }
 }

@@ -54,20 +54,11 @@ export interface AIUserPreferences {
   // The user's own model order (modelKey list); models not in it follow in their usual order.
   modelOrder?: string[];
 }
-export interface AIMemory {
-  id: string;
-  courseId?: string;
-  kind: "preference" | "glossary" | "goal";
-  title: string;
-  text: string;
-  updatedAt: string;
-}
 export interface AIContext {
   capturedAt: string;
   documentIds: string[];
   sources: Source[];
   notes: { id: string; title: string; text: string }[];
-  memories: AIMemory[];
   history: { id: string; question: string; answer: string }[];
   compressed: boolean;
 }
