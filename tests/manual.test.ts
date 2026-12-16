@@ -40,7 +40,7 @@ test("手册搜索支持中文任务、英文缩写、全角输入和多个关�
   assert.equal(searchManual(articles, "快捷键")[0].section?.id, "shortcuts");
   assert.deepEqual(searchManual(articles, "ｐｐｔ").map(h => h.article.id), searchManual(articles, "PPT").map(h => h.article.id));
   assert.ok(searchManual(articles, "自动保存 笔记").some(h => h.article.id === "notes" && h.section?.id === "save"));
-  assert.ok(searchManual(articles, "学习背景").some(h => h.article.id === "settings" && h.section?.id === "memory"));
+  assert.ok(searchManual(articles, "联网").some(h => h.article.id === "settings" && h.section?.id === "tools"));
   assert.ok(searchManual(articles, "扫描").some(h => h.article.id === "help" && h.section?.id === "scanned"));
   for (const query of ["", "　", "？！", "绝不存在的关键词"])
     assert.deepEqual(searchManual(articles, query), []);
