@@ -8,6 +8,7 @@ import { Store } from "../server/store.ts";
 import { CourseService } from "../server/courses.ts";
 import { KnowledgeService, type KnowledgeGenerator } from "../server/knowledge.ts";
 import { NotesService } from "../server/notes.ts";
+import { BookmarkService } from "../server/bookmarks.ts";
 import { ReadingService } from "../server/reading.ts";
 import { ChatService } from "../server/chat.ts";
 import { Lifecycle } from "../server/lifecycle.ts";
@@ -222,11 +223,13 @@ test("旧笔记迁移前备份；重新启动不清空历史正文或自动执�
   }
 });
 
-test("删除课程只清除课程层面的结果，课件、对话与笔记转为独立记录", async () => {
+test("删除课程只清除课程层面的结果，课件、对话、笔记与书签转为独立记录", async () => {
   const f = setup();
   try {
     await finished(f.knowledge, f.knowledge.start(f.course.id, {}).id);
     const note = f.notes.create({ courseId: f.course.id, documentId: f.docs[0].id, text: "课程笔记" });
+    const bookmarks = new BookmarkService(f.store);
+    const bookmark = bookmarks.create({ courseId: f.course.id, documentId: f.docs[0].id, page: 1, title: "关键公式" });
     f.store.put("mindMap", { id: "course-map", scope: "course", courseId: f.course.id });
     f.store.put("mindMap", { id: "doc-map", scope: "document", courseId: f.course.id, documentId: f.docs[0].id });
     f.store.put("aiMemory", { id: "m1", courseId: f.course.id, kind: "glossary", title: "术语", text: "x" });
@@ -246,6 +249,7 @@ test("删除课程只清除课程层面的结果，课件、对话与笔记转�
     assert.equal(f.store.conversation(f.conversation.id)!.courseId, undefined);
     assert.equal(f.notes.get(note.id).courseId, undefined);
     assert.ok(f.notes.list().some(n => n.id === note.id), "detached notes appear with independent courseware");
+    assert.deepEqual(bookmarks.list({ documentId: f.docs[0].id }).map(b => b.id), [bookmark.id], "detached bookmarks appear with independent courseware");
     assert.equal(f.store.get<{ courseId?: string }>("aiResearch", "run")!.courseId, undefined);
     assert.equal(f.docs.filter(d => f.store.document(d.id)).length, 2);
     assert.throws(() => f.lifecycle.impactCourse(f.course.id), /课程不存在/);
