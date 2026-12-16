@@ -82,7 +82,7 @@ const context = {
   pageFocused: true,
   singleKeys: true,
 };
-test("reading tools work outside page focus, navigation does not", () => {
+test("reading tools and page turns work outside page focus, scrolling keys do not", () => {
   const c = { ...context, pageFocused: false };
   for (const [k, action] of [
     ["v", "text"],
@@ -94,8 +94,20 @@ test("reading tools work outside page focus, navigation does not", () => {
     ["?", "help"],
   ])
     assert.equal(readingShortcut(key(k), c), action);
-  for (const k of ["ArrowRight", "ArrowDown", "PageDown", "Home", "End"])
+  for (const [k, action] of [
+    ["ArrowLeft", "previous"],
+    ["ArrowRight", "next"],
+    ["PageUp", "previous"],
+    ["PageDown", "next"],
+  ])
+    assert.equal(readingShortcut(key(k), c), action);
+  for (const k of ["ArrowDown", "ArrowUp", "Home", "End"])
     assert.equal(readingShortcut(key(k), c), undefined);
+  // A resize handle keeps ← → for itself.
+  for (const k of ["ArrowLeft", "ArrowRight", "PageDown"])
+    assert.equal(readingShortcut(key(k), { ...c, arrowsInUse: true }), undefined);
+  assert.equal(readingShortcut(key("ArrowRight"), { ...context, arrowsInUse: true }), undefined);
+  assert.equal(readingShortcut(key("ArrowDown"), { ...context, arrowsInUse: true }), undefined);
   assert.equal(readingShortcut(key("f", { ctrlKey: true }), c), "search");
   assert.equal(readingShortcut(key("f", { metaKey: true }), c), "search");
   assert.equal(
