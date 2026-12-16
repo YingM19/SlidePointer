@@ -12,7 +12,6 @@ import { answerMarkdown } from "../../shared/markdown.ts";
 import { Icon } from "../controls.tsx";
 import { Citation } from "./Citation.tsx";
 import { requestSaveAnswer } from "../useNotes.ts";
-import { requestResearch } from "../research.ts";
 function CodeBlock({ children }: { children?: ReactNode }) {
   const ref = useRef<HTMLPreElement>(null),
     [copied, setCopied] = useState(false);
@@ -146,7 +145,6 @@ export function ChatMessage({
         </div>
       </div>
       <div className="assistant-message">
-        {t.state === "completed" && <button className="ai-review-answer" onClick={() => requestResearch({ mode: "review", reviewTurnId: t.id, selection: { id: crypto.randomUUID(), kind: "answer", documentId: t.snapshot.documentId, documentName: t.snapshot.sources[0]?.documentName, page: t.snapshot.page, rotation: t.snapshot.rotation, text: t.question, turnId: t.id }, goal: `核查这条回答的依据、推导和遗漏，区分一致点、分歧与待确认内容：${t.question}` })}>请另一模型核查</button>}
         {t.snapshot.aiContext && <details className="ai-context-snapshot"><summary>本轮上下文 · {t.snapshot.aiContext.documentIds.length} 份资料 · {t.snapshot.aiContext.notes.length} 条笔记 · {t.snapshot.aiContext.history.length} 轮讨论</summary><p>{t.connectionName || t.connectionId || "Codex"} · {t.model} · {t.snapshot.textOnly ? "仅文本" : "含页面图像"}</p><p>助手：{t.snapshot.assistantSnapshot?.name || "课程讲解"}</p><pre>{t.snapshot.aiContext.memories.map(m => `${m.title}：${m.text}`).join("\n")}</pre>{t.snapshot.aiContext.history.length > 0 && <details><summary>发送的历史摘要（保留原记录）</summary><pre>{t.snapshot.aiContext.history.map((h, i, all) => `${h.question}\n${h.answer.slice(0, i < all.length - 4 ? 1200 : 5000)}`).join("\n\n")}</pre></details>}<details><summary>使用的笔记</summary><pre>{t.snapshot.aiContext.notes.slice(-12).map(n => `${n.title}\n${n.text.slice(0, 2000)}`).join("\n\n") || "无"}</pre></details></details>}
         {t.state !== "completed" && (
           <div className={`message-status ${t.state}`} role="status">

@@ -12,14 +12,11 @@ import { SecretVault } from "../server/ai-vault.ts";
 import { invokeProvider, sse } from "../server/ai-provider.ts";
 import { AIRuntime } from "../server/ai-runtime.ts";
 import { ExternalServices, publicAddress, readPublicPage } from "../server/ai-external.ts";
-import { ArtifactStore } from "../server/ai-artifacts.ts";
-import { ResearchTools, serveToolBroker } from "../server/ai-tool-broker.ts";
-import { ResearchService } from "../server/ai-research.ts";
+import { ChatTools, serveToolBroker } from "../server/ai-tool-broker.ts";
 import { NotesService } from "../server/notes.ts";
-import { Scheduler } from "../server/scheduler.ts";
 import { ChatService } from "../server/chat.ts";
-import { connectionPresets, contextWindowFor, defaultEffort, modelEfforts, withKnownCapabilities, withPresetEfforts, orderModels, moveModel, type AIConnection, type ResearchRun, type ResearchArtifact } from "../shared/ai.ts";
-import type { Document, Turn } from "../shared/types.ts";
+import { connectionPresets, contextWindowFor, defaultEffort, modelEfforts, withKnownCapabilities, withPresetEfforts, orderModels, moveModel, type AIConnection, type AssistantProfile, type ToolTask } from "../shared/ai.ts";
+import type { Document } from "../shared/types.ts";
 
 test("思考强度：默认值计入可选项，不支持推理时不发送，空白项被忽略", async () => {
   const model = (values: object) => ({ defaultReasoningEffort: "", supportedReasoningEfforts: [], capabilities: { vision: true, tools: true, reasoning: true as boolean | "unknown" }, ...values });
@@ -48,13 +45,13 @@ test("解释窗工具检索创建时冻结的讨论，并可查阅用户附加�
   try {
     const contextId = randomUUID(), r = task(f);
     f.store.put("context", { id: contextId, turns: [{ id: randomUUID(), question: "暗号雪松418是什么", answer: "冻结回答", snapshot: { sources: [] } }] });
-    const search = (tools: ResearchTools) => tools.call("search_history", { query: "雪松418" }, "h1", new AbortController().signal);
-    const pages = async (tools: ResearchTools) => (JSON.parse((await tools.call("search_course", { query: "积分 面积" }, "c1", new AbortController().signal)).text).sources as { page: number }[]).map(s => s.page);
-    const plain = new ResearchTools({ ...r, scope: "page", page: 1 }, f.external, f.artifacts, () => {});
+    const search = (tools: ChatTools) => tools.call("search_history", { query: "雪松418" }, "h1", new AbortController().signal);
+    const pages = async (tools: ChatTools) => (JSON.parse((await tools.call("search_course", { query: "积分 面积" }, "c1", new AbortController().signal)).text).sources as { page: number }[]).map(s => s.page);
+    const plain = new ChatTools({ ...r, scope: "page", page: 1 }, f.external, () => {});
     assert.ok(!(await search(plain)).text.includes("冻结回答"));
     assert.ok(!(await pages(plain)).includes(3));
     plain.close();
-    const frozen = new ResearchTools({ ...r, scope: "page", page: 1 }, f.external, f.artifacts, () => {}, undefined, { contextSnapshotId: contextId, extraPages: [3] });
+    const frozen = new ChatTools({ ...r, scope: "page", page: 1 }, f.external, () => {}, undefined, { contextSnapshotId: contextId, extraPages: [3] });
     assert.ok((await search(frozen)).text.includes("冻结回答"));
     assert.ok((await pages(frozen)).includes(3));
     frozen.close();
@@ -76,7 +73,7 @@ test("原生接口的工具过程显示中文名称和来源数量，不显示�
     const seen = new Map<string, { title: string; detail: string; state: string }>();
     await worker.run("t", "问题", [], e => { if (e.activity) seen.set(e.activity.id, e.activity as any); }, new AbortController().signal, { model: "fixture" });
     assert.deepEqual([...seen.values()].map(a => [a.title, a.state, a.detail]), [["阅读网页", "completed", "返回 2 处来源"], ["测试服务 · lookup", "completed", "已完成"], ["调用外部只读工具", "failed", "工具失败原因"]]);
-    const tools = new ResearchTools(task(f), f.external, f.artifacts, () => {});
+    const tools = new ChatTools(task(f), f.external, () => {});
     assert.equal(tools.label("search_course"), "检索课件");
     tools.close();
   } finally { await s.close(); await f.close(); }
@@ -168,15 +165,12 @@ function fixture(url = "http://127.0.0.1:1") {
   store.put("document", doc); store.page(doc.id, 1, "导数 derivative 表示函数的瞬时变化率。"); store.page(doc.id, 2, "微分是导数的局部线性近似。必须检查可微条件。"); store.page(doc.id, 3, "积分用于求面积。");
   const config = new AIConfig(store, { models: async () => [] } as unknown as Codex, () => {});
   const c = connection(url); store.put("aiConnection", c);
-  const runtime = new AIRuntime(config), external = new ExternalServices(config), artifacts = new ArtifactStore(store, () => {}), scheduler = new Scheduler(2);
-  const research = new ResearchService(config, runtime, external, artifacts, scheduler, () => {});
-  return { dir, store, doc, config, c, runtime, external, artifacts, research, async close() { research.close(); await new Promise(resolve => setTimeout(resolve, 30)); store.close(); assert.ok(path.resolve(dir).startsWith(path.join(os.tmpdir(), "pointer-ai-"))); rmSync(dir, { recursive: true, force: true }); } };
+  const runtime = new AIRuntime(config), external = new ExternalServices(config);
+  return { dir, store, doc, config, c, runtime, external, async close() { await new Promise(resolve => setTimeout(resolve, 30)); store.close(); assert.ok(path.resolve(dir).startsWith(path.join(os.tmpdir(), "pointer-ai-"))); rmSync(dir, { recursive: true, force: true }); } };
 }
-function task(f: ReturnType<typeof fixture>): ResearchRun {
-  const now = new Date().toISOString();
-  return { id: randomUUID(), documentId: f.doc.id, page: 1, scope: "page", title: "核查导数", goal: "核查导数", settings: { connectionId: f.c.id, model: "fixture", textOnly: true }, assistant: f.config.assistant("research"), context: f.runtime.context([f.doc.id]), state: "running", mode: "research", steps: [], messages: [], answer: "", sources: [], artifactIds: [], calls: 0, callLimit: 20, elapsedMs: 0, timeLimitMs: 900000, createdAt: now, updatedAt: now };
+function task(f: ReturnType<typeof fixture>): ToolTask {
+  return { id: randomUUID(), documentId: f.doc.id, page: 1, scope: "page", settings: { connectionId: f.c.id, model: "fixture", textOnly: true }, assistant: f.config.assistant("explain"), context: f.runtime.context([f.doc.id]), steps: [], sources: [] };
 }
-async function finish(research: ResearchService, id: string) { for (let i = 0; i < 400; i++) { const r = research.get(id); if (!["running", "queued"].includes(r.state)) { await new Promise(resolve => setTimeout(resolve, 10)); return research.get(id); } await new Promise(resolve => setTimeout(resolve, 10)); } throw Error("任务未在测试时限内结束"); }
 
 test("原生协议：四种接口保留图像、工具调用、用量与服务鉴权，未调用真实服务", async () => {
   const image = "data:image/png;base64,YQ==";
@@ -262,75 +256,44 @@ test("Windows 凭据仅以 DPAPI 密文持久化，可重开恢复与清除", { 
   try { const vault = new SecretVault(f.store), secret = "fixture-非真实密钥-" + randomUUID(); await vault.set("example", secret); assert.ok(vault.has("example")); assert.equal(await new SecretVault(f.store).get("example"), secret); assert.ok(!JSON.stringify(f.store.all("aiSecret")).includes(secret)); assert.ok(!readFileSync(path.join(f.dir, "library.sqlite")).includes(Buffer.from(secret))); await vault.set("example", ""); assert.equal(await vault.get("example"), ""); } finally { await f.close(); }
 });
 
-test("研究工具遵守页码范围、核对真实引用、保留笔记版本并去重写入", async () => {
-  const f = fixture(), r = task(f), tools = new ResearchTools(r, f.external, f.artifacts, () => {});
+test("研究功能移除后，旧的研究助手和成果工具在启动时清理，引用旧助手的对话改用课程讲解", async () => {
+  const f = fixture();
   try {
+    const legacy = (id: string, extra: Partial<AssistantProfile> = {}) => ({ ...f.config.assistant("explain"), id, tools: ["course", "notes", "web", "artifacts"], ...extra });
+    f.store.put("aiAssistant", legacy("research", { name: "跨资料研究", builtin: true }));
+    f.store.put("aiAssistant", legacy("explain", { builtin: true }));
+    f.store.put("aiAssistant", legacy("mine", { name: "我的助手", builtin: false }));
+    const config = new AIConfig(f.store, { models: async () => [] } as unknown as Codex, () => {});
+    assert.equal(f.store.get("aiAssistant", "research"), undefined);
+    assert.ok(config.assistants().every(a => !(a.tools as string[]).includes("artifacts")));
+    assert.equal(config.assistant("research").id, "explain");
+    const mine = config.assistant("mine");
+    assert.equal(config.saveAssistant("mine", mine).name, "我的助手", "a cleaned assistant saves again");
+    assert.throws(() => config.assistant("deleted"), /助手不存在/);
+  } finally { await f.close(); }
+});
+
+test("对话工具遵守页码范围、核对真实引用、保留笔记版本并去重写入", async () => {
+  const f = fixture(), r = task(f), tools = new ChatTools(r, f.external, () => {});
+  try {
+    assert.deepEqual(tools.specs.filter(t => t.name.includes("artifact")), [], "saving research results is no longer offered");
     await assert.rejects(() => tools.call("read_pages", { pages: [2] }, "outside", new AbortController().signal), /范围/);
     const read = await tools.call("read_pages", { pages: [1] }, "read", new AbortController().signal), source = JSON.parse(read.text).sources[0];
-    await assert.rejects(() => tools.call("create_artifact", { title: "报告", kind: "report", text: "[引用](source:fake)" }, "bad-cite", new AbortController().signal), /未实际读取/);
-    const args = { title: "研究报告", kind: "report", text: `[导数](source:${source.id})` };
-    const first = await tools.call("create_artifact", args, "write-1", new AbortController().signal);
-    const second = await tools.call("create_artifact", args, "different-call-id", new AbortController().signal);
-    assert.deepEqual(first, second); assert.equal(f.store.all("aiArtifact").length, 1);
-    const artifact = JSON.parse(first.text);
-    await tools.call("update_artifact", { id: artifact.id, version: 1, text: "新版" }, "edit-1", new AbortController().signal);
-    await tools.call("update_artifact", { id: artifact.id, version: 1, text: "新版" }, "edit-2", new AbortController().signal);
-    assert.equal(f.artifacts.get(artifact.id).version, 2); assert.equal(f.artifacts.versions(artifact.id).length, 2);
-    assert.throws(() => f.artifacts.edit(artifact.id, { text: "覆盖", version: 1 }), /新版本/);
-    assert.equal(f.artifacts.revert(artifact.id, 1, 2).text, args.text);
     const notes = new NotesService(f.store, () => {}), note = notes.create({ documentId: f.doc.id, title: "导数", text: "原始理解" });
     f.store.put("note", { ...note, sources: [source] });
     await assert.rejects(() => tools.call("update_note", { id: note.id, version: 1, text: "修订" }, "unread", new AbortController().signal), /必须.*读取/);
     await tools.call("search_notes", { query: "导数" }, "notes", new AbortController().signal);
-    await tools.call("update_note", { id: note.id, version: 1, text: "修订" }, "note-edit", new AbortController().signal);
+    await assert.rejects(() => tools.call("update_note", { id: note.id, version: 1, text: "[引用](source:fake)" }, "bad-cite", new AbortController().signal), /未实际读取/);
+    const edit = { id: note.id, version: 1, text: `修订 [导数](source:${source.id})` };
+    const first = await tools.call("update_note", edit, "note-edit", new AbortController().signal);
+    assert.deepEqual(await tools.call("update_note", edit, "different-call-id", new AbortController().signal), first, "a repeated write returns the saved result");
     assert.equal(f.store.get<any>("noteVersion", `${note.id}:1`).text, "原始理解");
-    assert.equal(notes.get(note.id).text, "修订");
+    assert.equal(notes.get(note.id).text, edit.text);
+    assert.equal(notes.get(note.id).version, 2);
+    assert.deepEqual(notes.get(note.id).sources.map(x => x.id), [source.id]);
     const bridge = await serveToolBroker(tools, new AbortController().signal);
     try { assert.equal((await fetch(bridge.url, { method: "POST", body: "{}" })).status, 403); const response = await fetch(bridge.url, { method: "POST", headers: { Authorization: `Bearer ${bridge.token}` }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "execute_shell", arguments: {} } }) }); assert.equal((await response.json() as any).result.isError, true); } finally { await bridge.close(); }
   } finally { tools.close(); await f.close(); }
-});
-
-test("研究 Agent 使用真实工具结果形成成果，重复启动不重复请求", async () => {
-  let count = 0, source = "";
-  const s = await server((body, _req, res) => {
-    count++;
-    if (count === 1) chat(res, "", [{ id: "search-1", name: "search_course", arguments: { query: "导数" } }]);
-    else if (count === 2) { const result = body.messages.findLast((m: any) => m.role === "tool"); source = JSON.parse(result.content).sources[0].id; chat(res, "", [{ id: "create-1", name: "create_artifact", arguments: { title: "导数研究", kind: "report", text: `导数是瞬时变化率。[依据](source:${source})` } }]); }
-    else chat(res, `研究完成。[原文](source:${source})`);
-  });
-  const f = fixture(s.url);
-  try {
-    const input = { id: randomUUID(), documentId: f.doc.id, goal: "核查导数与微分", settings: { connectionId: f.c.id, model: "fixture", textOnly: true } };
-    const started = await f.research.create(input), duplicate = await f.research.create(input); assert.equal(duplicate.id, started.id);
-    const result = await finish(f.research, started.id); assert.equal(result.state, "completed", result.error); assert.equal(result.calls, 3); assert.equal(count, 3); assert.equal(result.artifactIds.length, 1); assert.ok(result.sources.some(s => s.id === source)); assert.ok(result.steps.some(s => s.tool === "create_artifact" && s.state === "completed")); assert.equal(f.store.all("aiUsage").length, 3);
-    const adopted = f.research.adopt(result.id, 0); assert.equal(f.store.all<Turn>("turn").find(t => t.conversationId === adopted.id)?.connectionId, f.c.id);
-  } finally { await f.close(); await s.close(); }
-});
-
-test("阶段暂停保留已完成工具，继续不重做；20 轮上限暂停且重启不自动重发", async () => {
-  let count = 0, release!: () => void;
-  const first = new Promise<void>(resolve => release = resolve);
-  const s = await server(async (_body, _req, res) => { count++; if (count === 1) await first; chat(res, "", [{ id: `notes-${count}`, name: "search_notes", arguments: { query: "" } }]); });
-  const f = fixture(s.url);
-  try {
-    const started = await f.research.create({ documentId: f.doc.id, goal: "逐步研究", settings: { connectionId: f.c.id, model: "fixture", textOnly: true } });
-    for (let i = 0; i < 100 && count === 0; i++) await new Promise(resolve => setTimeout(resolve, 5));
-    f.research.stop(started.id, true); release(); const paused = await finish(f.research, started.id); assert.equal(paused.state, "paused"); assert.equal(paused.calls, 1); assert.equal(paused.messages.filter(m => m.role === "tool").length, 1);
-    f.research.resume(started.id); const limited = await finish(f.research, started.id); assert.equal(limited.state, "paused"); assert.equal(limited.calls, 21); assert.match(limited.error || "", /上限/); assert.equal(count, 21);
-    f.store.put("aiResearch", { ...limited, state: "running" });
-    const restarted = new ResearchService(f.config, f.runtime, f.external, f.artifacts, new Scheduler(2), () => {}); assert.equal(restarted.get(started.id).state, "unknown"); await new Promise(resolve => setTimeout(resolve, 30)); assert.equal(count, 21);
-  } finally { release(); await f.close(); await s.close(); }
-});
-
-test("双模型收到同一份资料，失败的一侧不覆盖成功回答", async () => {
-  let fail = true;
-  const s = await server((_body, req, res) => { if (req.url?.startsWith("/second") && fail) res.writeHead(429).end(); else chat(res, "根据共同资料得到的结论"); });
-  const f = fixture(s.url), second = connection(s.url + "/second"); f.store.put("aiConnection", second);
-  try {
-    const r = await f.research.create({ documentId: f.doc.id, goal: "对比导数定义", mode: "compare", settings: { connectionId: f.c.id, model: "fixture", textOnly: true }, compareSettings: { connectionId: second.id, model: "fixture", textOnly: true } });
-    const failed = await finish(f.research, r.id); assert.equal(failed.state, "failed"); assert.equal(failed.comparison?.[0].state, "completed"); assert.equal(failed.comparison?.[1].state, "failed"); assert.deepEqual(s.requests[0].body.messages, s.requests[1].body.messages); assert.equal(s.requests[0].body.tools, undefined);
-    fail = false; f.research.resume(r.id); const completed = await finish(f.research, r.id); assert.equal(completed.state, "completed"); assert.equal(s.requests.length, 3); assert.equal(f.research.adopt(r.id, 1).connectionId, second.id);
-  } finally { await f.close(); await s.close(); }
 });
 
 test("外部 MCP 仅执行已启用且按助手授权的只读工具，定义变更会阻止调用", async () => {
@@ -342,7 +305,7 @@ test("外部 MCP 仅执行已启用且按助手授权的只读工具，定义变
     const c = await f.external.save(undefined, { name: "测试 MCP", url: s.url, enabled: true });
     const discovered = await f.external.discover(c.id); assert.ok(discovered.tools.every(t => !t.enabled));
     await f.external.save(c.id, { name: c.name, url: c.url, enabled: true, enabledToolIds: discovered.tools.map(t => t.id) });
-    const assistant = f.config.assistant("research"); assistant.mcpToolIds = discovered.tools.map(t => t.id); f.config.saveAssistant(assistant.id, assistant);
+    const assistant = f.config.assistant("explain"); assistant.mcpToolIds = discovered.tools.map(t => t.id); f.config.saveAssistant(assistant.id, assistant);
     const tools = f.external.specs(assistant); assert.equal(tools.length, 1);
     const actual = await f.external.call(assistant, tools[0].name, {}, new AbortController().signal); assert.equal(actual.content, "actual result"); assert.equal(calls, 1);
     changed = true; await assert.rejects(() => f.external.call(assistant, tools[0].name, {}, new AbortController().signal), /定义已变更/); assert.equal(calls, 1);

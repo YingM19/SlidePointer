@@ -1,4 +1,4 @@
-import type { AIModel, AISettings, SelectionRef, Source } from "./types.ts";
+import type { AIModel, AISettings, Source } from "./types.ts";
 
 export const DEFAULT_CONNECTION = "codex";
 export type AIProtocol = "codex" | "claude-code" | "antigravity" | "openai" | "compatible" | "anthropic" | "gemini";
@@ -31,7 +31,7 @@ export interface ConnectionStatus {
   limitMessage?: string;
 }
 export interface ModelRef { connectionId: string; modelId: string }
-export type AssistantTool = "course" | "notes" | "web" | "artifacts";
+export type AssistantTool = "course" | "notes" | "web";
 export interface AssistantProfile {
   id: string;
   name: string;
@@ -94,7 +94,7 @@ export interface AgentStep {
   tool?: string;
   createdAt: string;
 }
-export interface ResearchMessage {
+export interface ProviderMessage {
   role: "user" | "assistant" | "tool";
   text: string;
   toolCalls?: { id: string; name: string; arguments: Record<string, unknown>; thoughtSignature?: string }[];
@@ -102,57 +102,23 @@ export interface ResearchMessage {
   images?: string[];
   providerData?: { protocol: string; content: any[] };
 }
-export interface ResearchRun {
+// What the conversation's tool channel tracks while one answer is generated: the reading scope it may
+// use, the sources it actually read, and the steps shown in the tool log.
+export interface ToolTask {
   id: string;
   courseId?: string;
   documentId: string;
-  title: string;
-  goal: string;
   page: number;
   scope: "page" | "nearby" | "full";
   settings: AISettings;
   assistant: AssistantProfile;
   context: AIContext;
-  selection?: SelectionRef;
-  state: "queued" | "running" | "paused" | "completed" | "failed" | "stopped" | "unknown";
-  mode: "research" | "compare" | "review";
-  compareSettings?: AISettings;
-  comparison?: { settings: AISettings; answer: string; sources: Source[]; state: string; error?: string }[];
   steps: AgentStep[];
-  messages: ResearchMessage[];
-  answer: string;
   sources: Source[];
-  artifactIds: string[];
-  calls: number;
-  callLimit: number;
-  elapsedMs: number;
-  startedAt?: string;
-  timeLimitMs: number;
-  checkpoint?: string;
-  error?: string;
   pendingTool?: { id: string; name: string; arguments: Record<string, unknown> };
-  pauseRequested?: boolean;
   webSources?: { url: string; title: string; text: string }[];
   searchService?: string;
-  citationWarnings?: string[];
-  createdAt: string;
-  updatedAt: string;
 }
-export interface ResearchArtifact {
-  id: string;
-  runId: string;
-  courseId?: string;
-  documentId: string;
-  title: string;
-  kind: "report" | "table" | "outline" | "quiz";
-  text: string;
-  sources: Source[];
-  version: number;
-  deletedAt?: string;
-  createdAt: string;
-  updatedAt: string;
-}
-export interface ArtifactVersion extends Omit<ResearchArtifact, "id"> { id: string; artifactId: string }
 export interface ExternalTool {
   id: string;
   name: string;
@@ -263,7 +229,6 @@ export function builtinAssistants(): AssistantProfile[] {
   return [
     ["explain", "课程讲解", "把概念讲清楚，联系原文与例子。", "先直接回答，再按需要补充解释和一个恰当例子。区分原文与补充，不机械套用长篇模板。"],
     ["verify", "推导核查", "检查条件、步骤和结论的依据。", "核对前提、符号、每一步推导及适用范围。指出缺失条件和反例；没有充分依据时明确未确认。"],
-    ["research", "跨资料研究", "比较资料、核对来源，形成研究成果。", "把目标拆成必要子问题，使用不同关键词查阅相关资料及邻页，比较观点和证据，形成有来源的研究成果。"],
     ["practice", "复习出题", "根据已选资料出题，帮助主动回忆。", "围绕资料中的核心概念与易错点设计题目，标注依据。先呈现题目，再给参考答案与解释，避免只考记忆。"],
-  ].map(([id, name, description, prompt]) => ({ id, name, description, prompt, style: "中文，简洁清楚；公式使用 LaTeX，引用真实来源。", settings: {}, scope: "full", tools: ["course", "notes", "web", "artifacts"], mcpToolIds: [], builtin: true, updatedAt: "2026-10-23T00:00:00.000Z" }));
+  ].map(([id, name, description, prompt]) => ({ id, name, description, prompt, style: "中文，简洁清楚；公式使用 LaTeX，引用真实来源。", settings: {}, scope: "full", tools: ["course", "notes", "web"], mcpToolIds: [], builtin: true, updatedAt: "2026-10-23T00:00:00.000Z" }));
 }

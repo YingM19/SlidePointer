@@ -27,11 +27,9 @@ import { NotesPane } from "./NotesPane.tsx";
 import { useNotes } from "./useNotes.ts";
 import { Welcome, LearningGuide, ConnectionSetup } from "./Onboarding.tsx";
 import { AIConnectionCenter } from "./AIConnectionCenter.tsx";
-import { ResearchWorkspace } from "./ResearchWorkspace.tsx";
 import { MindMapWorkspace } from "./MindMapWorkspace.tsx";
 import ManualPage from "./ManualPage.tsx";
 import { useManual } from "./useManual.ts";
-import { requestResearch, type ResearchRequest } from "./research.ts";
 import "./ai.css";
 import { chapterName } from "../shared/learning.ts";
 import type { LearningNote } from "../shared/types.ts";
@@ -100,12 +98,6 @@ function App() {
   useEffect(() => {
     setPointerMenu(undefined);
   }, [r.docId, r.doc?.page, r.doc?.rotation, r.doc?.zoom]);
-  const [researchRequest, setResearchRequest] = useState<ResearchRequest>();
-  useEffect(() => {
-    const open = (event: Event) => { setResearchRequest((event as CustomEvent<ResearchRequest>).detail); r.setWorkspaceView("research"); };
-    window.addEventListener("pointer:research", open);
-    return () => window.removeEventListener("pointer:research", open);
-  }, []);
   const [settings, setSettings] = useState(false), [settingsTab, setSettingsTab] = useState("connections"),
     [showJobs, setShowJobs] = useState(false),
     [scale, setScale] = useState(1),
@@ -473,7 +465,6 @@ function App() {
                         materials: "slides",
                         mindmap: "map",
                         history: "history",
-                        research: "steps",
                       }[view]
                     }
                     size={18}
@@ -888,7 +879,6 @@ function App() {
         )}
         {r.workspaceView === "mindmap" && <MindMapWorkspace r={r} />}
         {r.workspaceView === "history" && <HistoryWorkspace r={r} />}
-        {r.workspaceView === "research" && <ResearchWorkspace key={r.courseId || r.docId} r={r} request={researchRequest} onConsumed={() => setResearchRequest(undefined)} />}
       </div>
       <ReadingWindows controller={reading} r={r} />
       {creating && <CreateCourse r={r} onClose={() => setCreating(false)} />}
@@ -974,7 +964,6 @@ function App() {
                 const request = pointerMenu; setPointerMenu(undefined);
                 r.guard(async () => { const note = await notes.create({ anchor: request.selection }); window.getSelection()?.removeAllRanges(); openNotes(note.id); });
               }}>记笔记</button>
-              <button role="menuitem" onClick={() => { const selection = pointerMenu.selection; setPointerMenu(undefined); window.getSelection()?.removeAllRanges(); requestResearch({ selection, goal: selection.text ? `深入解释并核查这段内容：${selection.text.slice(0, 1000)}` : "分析这个选区中的内容，核对条件与依据，并整理结论。" }); }}>围绕选区研究</button>
               <button
                 role="menuitem"
                 onClick={() => {

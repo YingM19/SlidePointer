@@ -1,17 +1,17 @@
-import type { AIConnection, ResearchMessage } from "../shared/ai.ts";
+import type { AIConnection, ProviderMessage } from "../shared/ai.ts";
 import { randomUUID } from "node:crypto";
 import { invokeClaudeCode, claudeModels } from "./claude-code.ts";
 import { invokeAntigravity, listAgyModels } from "./antigravity.ts";
 
 export interface FunctionTool { name: string; description: string; inputSchema: Record<string, unknown> }
 export interface ProviderRequest {
-  model: string; system: string; messages: ResearchMessage[]; images?: string[];
+  model: string; system: string; messages: ProviderMessage[]; images?: string[];
   tools?: FunctionTool[]; effort?: string; signal: AbortSignal; onText?: (text: string) => void;
 }
 export interface ProviderResult {
-  text: string; toolCalls: NonNullable<ResearchMessage["toolCalls"]>;
+  text: string; toolCalls: NonNullable<ProviderMessage["toolCalls"]>;
   usage?: { input: number; output: number; total: number };
-  providerData?: ResearchMessage["providerData"];
+  providerData?: ProviderMessage["providerData"];
 }
 export function serviceUrl(base: string, suffix: string) {
   const u = new URL(base);
