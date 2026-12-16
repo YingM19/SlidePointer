@@ -618,7 +618,7 @@ export class Codex extends EventEmitter {
             onEvent({
               activity: {
                 id: item.id,
-                kind: item.tool.includes("note") ? "notes" : item.tool.includes("web") ? "web" : item.tool.startsWith("external_") ? "external" : "course",
+                kind: item.tool.includes("note") ? "notes" : item.tool.includes("web") ? "web" : "course",
                 title: labels[item.tool] || item.tool,
                 detail,
                 state:

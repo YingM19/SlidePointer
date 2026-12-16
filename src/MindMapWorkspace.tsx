@@ -17,7 +17,7 @@ import {
 } from "../shared/mind-map.ts";
 import { api } from "./api.ts";
 import { Icon, Tool } from "./controls.tsx";
-import { ModelSelect, ProfileButtons } from "./AIControls.tsx";
+import { ModelSelect } from "./AIControls.tsx";
 import { exportMindMapJson, exportMindMapPng, exportMindMapSvg, exportMindMapMarkdown } from "./mindMapExport.ts";
 
 type SaveState = "saved" | "dirty" | "saving" | "error";
@@ -141,9 +141,6 @@ export function MindMapWorkspace({ r }: { r: Reader }) {
   const generationController = useRef<AbortController | undefined>(undefined);
   const fitLatest = useRef<() => void>(() => {});
 
-  useEffect(() => {
-    if (r.ai.config && !settings.connectionId && !settings.model) setSettings(r.ai.config.preferences.profiles.batch || {});
-  }, [r.ai.config]);
   useEffect(() => { if (r.ready && scope === "course" && !r.course) setScope("document"); }, [scope, r.course?.id, r.ready]);
 
   const target: Target | undefined = scope === "course"
@@ -493,7 +490,6 @@ export function MindMapWorkspace({ r }: { r: Reader }) {
       <details className="popover mind-map-ai-settings">
         <summary title="AI 生成设置" aria-label="AI 生成设置"><Icon name="settings" size={17} /></summary>
         <div className="popover-panel">
-          <ProfileButtons ai={r.ai} onChange={setSettings} />
           <label>模型<ModelSelect models={r.models} value={settings} ai={r.ai} onChange={value => setSettings({ ...settings, ...value })} /></label>
           <label>生成重点<textarea rows={3} maxLength={500} value={focus} onChange={event => setFocus(event.target.value)} /></label>
         </div>

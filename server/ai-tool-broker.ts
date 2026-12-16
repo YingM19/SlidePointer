@@ -25,7 +25,7 @@ export function missingCitations(text: string, sources: Source[]) {
   return [...new Set([...text.matchAll(/\]\(source:([^\s)]+)\)/g)].map(m => { try { return decodeURIComponent(m[1]); } catch { return m[1]; } }).filter(id => !actual.has(id)))];
 }
 export const toolTitles: Record<string, string> = { search_notes: "查阅学习笔记", update_note: "修订学习笔记", search_web: "检索公开资料 · Brave Search", read_web: "阅读网页", search_course: "检索课件", read_pages: "联读课件页面", course_outline: "查看课件目录", search_history: "检索历史讨论" };
-// Tools the conversation offers the model: course reading, notes, the web and configured external tools.
+// Tools the conversation offers the model: course reading, notes and the web.
 export class ChatTools implements ToolBroker {
   specs: FunctionTool[];
   private reader?: ReadTools;
@@ -35,11 +35,10 @@ export class ChatTools implements ToolBroker {
     this.specs = [
       ...(this.reader ? toolSpecs : []),
       ...specs.filter(s => s.name.includes("note") ? run.settings.agentTools !== false && a.tools.includes("notes") : a.tools.includes("web") && !!run.settings.webSearch && (s.name === "read_web" || external.web().enabled && external.web().hasKey)),
-      ...(run.settings.agentTools !== false ? external.specs(a) : []),
     ];
   }
   close() { this.reader?.close(); }
-  label(name: string) { return toolTitles[name] || this.external.toolTitle(name) || "调用外部只读工具"; }
+  label(name: string) { return toolTitles[name] || "调用工具"; }
   private accept(sources: Source[]) {
     this.run.sources = [...new Map([...this.run.sources, ...sources.filter(s => this.run.context.documentIds.includes(s.documentId))].map(s => [s.id, s])).values()];
   }
@@ -98,8 +97,7 @@ export class ChatTools implements ToolBroker {
         const { url } = z.object({ url: z.string().url().max(2000) }).parse(args), page = await readPublicPage(url, signal);
         this.run.webSources = [...new Map([...(this.run.webSources || []), page].map(s => [s.url, s])).values()];
         result = { text: JSON.stringify(page) };
-      } else if (name.startsWith("external_")) result = { text: JSON.stringify(await this.external.call(this.run.assistant, name, args, signal)) };
-      else throw Error("未知工具");
+      } else throw Error("未知工具");
       signal.throwIfAborted();
       if (write) store.put("aiToolReceipt", { id: receiptId, result, runId: this.run.id });
       const saved = this.run.steps.find(s => s.id === id); if (saved) { saved.state = "completed"; saved.detail = result.text.slice(0, 600); }

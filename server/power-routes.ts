@@ -296,11 +296,6 @@ export function powerRoutes(
   app.get("/api/courses/:id/knowledge", (req, res) =>
     res.json(knowledge.list(req.params.id)),
   );
-  app.get("/api/knowledge/sessions/:id", (req, res) => {
-    const session = store.get("knowledgeSession", id.parse(req.params.id));
-    if (!session) { res.status(404).json({ error: "阅读会话不存在" }); return; }
-    res.json(session);
-  });
   app.post("/api/courses/:id/knowledge", async (req, res) => {
     const body = aiSettingsSchema.extend({ documentIds: z.array(documentId).min(1).max(2000).optional(), overviewOnly: z.boolean().optional(), force: z.boolean().optional() }).parse(req.body || {});
     const settings = services.resolveSettings ? await services.resolveSettings(aiSettingsSchema.parse(body)) : aiSettingsSchema.parse(body);

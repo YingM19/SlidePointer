@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import { builtinAssistants, contextWindowFor, defaultEffort, localCli, modelEfforts, modelKey, withKnownCapabilities, withPresetEfforts, type AIConnection, type AIUserPreferences, type AssistantProfile, type AIMemory, type AIUsage } from "../shared/ai.ts";
+import { builtinAssistants, contextWindowFor, defaultEffort, localCli, modelEfforts, modelKey, withKnownCapabilities, withPresetEfforts, type AIConnection, type AIUserPreferences, type AssistantProfile, type AIUsage } from "../shared/ai.ts";
 import type { AIModel, AISettings } from "../shared/types.ts";
 import { Store } from "./store.ts";
 import { Codex } from "./codex.ts";
@@ -13,7 +13,6 @@ export const settingsSchema = z.object({ connectionId: z.string().max(100).optio
 const capability = z.union([z.boolean(), z.literal("unknown")]);
 const modelSchema = z.object({ model: z.string().min(1).max(200), displayName: z.string().max(200), description: z.string().max(1000).optional(), isDefault: z.boolean().default(false), inputModalities: z.array(z.string()).optional(), defaultReasoningEffort: z.string().trim().max(30).default(""), supportedReasoningEfforts: z.array(z.object({ reasoningEffort: z.string().trim().max(30), description: z.string().max(200) })).max(20).transform(list => list.filter(e => e.reasoningEffort)).default([]), capabilities: z.object({ vision: capability, tools: capability, reasoning: capability }).optional(), contextWindow: z.number().int().positive().optional(), custom: z.boolean().optional() });
 const connectionSchema = z.object({ name: z.string().trim().min(1).max(100), protocol: z.enum(["codex", "claude-code", "antigravity", "openai", "compatible", "anthropic", "gemini"]), preset: z.string().max(100).optional(), baseUrl: z.string().max(2000), enabled: z.boolean(), models: z.array(modelSchema).max(2000), defaultModel: z.string().max(200).optional(), codexPath: z.string().max(2000).optional(), claudePath: z.string().max(2000).optional(), agyPath: z.string().max(2000).optional(), apiKey: z.string().max(8192).optional() });
-const assistantSchema = z.object({ name: z.string().trim().min(1).max(100), description: z.string().max(1000), prompt: z.string().max(20000), style: z.string().max(2000), settings: settingsSchema, scope: z.enum(["page", "nearby", "full"]), tools: z.array(z.enum(["course", "notes", "web"])).max(3), mcpToolIds: z.array(z.string().max(200)).max(100) });
 // Built-in Claude Code aliases follow the current catalog, so earlier saved capabilities do not linger.
 function claudeCatalog(c: AIConnection): AIConnection {
   if (c.protocol !== "claude-code") return c;
@@ -29,9 +28,9 @@ export class AIConfig {
     const executable = store.get<AIConnection>("aiConnection", "codex")?.codexPath;
     if (executable) codex.useExecutable(executable);
     for (const assistant of builtinAssistants()) if (!store.get("aiAssistant", assistant.id)) store.put("aiAssistant", assistant);
-    // The research workspace and its saved results were removed: retire its built-in assistant and the
-    // results tool every assistant used to carry, so saved assistants still pass validation when edited.
-    if (store.get<AssistantProfile>("aiAssistant", "research")?.builtin) store.remove("aiAssistant", "research");
+    // Only the course explainer remains: retire the other built-in assistants (research, derivation check,
+    // practice) and the results tool every assistant used to carry. Saved custom assistants stay as records.
+    for (const id of ["research", "verify", "practice"]) if (store.get<AssistantProfile>("aiAssistant", id)?.builtin) store.remove("aiAssistant", id);
     for (const a of store.all<AssistantProfile>("aiAssistant"))
       if ((a.tools as string[]).includes("artifacts")) store.put("aiAssistant", { ...a, tools: a.tools.filter(t => (t as string) !== "artifacts") });
   }
@@ -120,14 +119,11 @@ export class AIConfig {
     return { connection: c, model, settings: { ...settings, connectionId: c.id, model: model.model, reasoningEffort: effort || undefined } };
   }
   assistants() { return this.store.all<AssistantProfile>("aiAssistant"); }
-  assistant(id = "explain") {
-    // Conversations saved with the retired research assistant continue with the course explainer.
-    const a = this.store.get<AssistantProfile>("aiAssistant", id) || (id === "research" ? this.store.get<AssistantProfile>("aiAssistant", "explain") : undefined);
+  // Every task uses the course explainer; an assistant id saved by an older draft or conversation is ignored.
+  assistant(_id?: string) {
+    const a = this.store.get<AssistantProfile>("aiAssistant", "explain");
     if (!a) throw Error("助手不存在"); return structuredClone(a); }
-  saveAssistant(id: string | undefined, input: unknown) { const a = assistantSchema.parse(input), existing = id && this.store.get<AssistantProfile>("aiAssistant", id); const result = this.store.put("aiAssistant", { ...a, id: id || randomUUID(), builtin: existing ? existing.builtin : undefined, updatedAt: new Date().toISOString() }); this.notify(); return result; }
-  preferences(): AIUserPreferences { return this.store.get("aiPreference", "preferences") || { id: "preferences", defaultConnectionId: "codex", favorites: [], recent: [], names: {}, profiles: { quick: {}, deep: {}, batch: {} } }; }
-  savePreferences(input: unknown) { const v = z.object({ defaultConnectionId: z.string().max(100), favorites: z.array(z.string().max(400)).max(200), recent: z.array(z.string().max(400)).max(40), names: z.record(z.string().max(400), z.string().max(100)), profiles: z.object({ quick: settingsSchema, deep: settingsSchema, batch: settingsSchema }), modelOrder: z.array(z.string().max(400)).max(2000).optional() }).parse(input); this.connection(v.defaultConnectionId); const result = this.store.put("aiPreference", { ...v, id: "preferences" as const }); this.notify(); return result; }
-  memories(courseId?: string) { return this.store.all<AIMemory>("aiMemory").filter(m => !m.courseId || m.courseId === courseId); }
-  saveMemory(id: string | undefined, input: unknown) { const v = z.object({ courseId: z.string().uuid().optional(), kind: z.enum(["preference", "glossary", "goal"]), title: z.string().min(1).max(200), text: z.string().max(20000) }).parse(input); const result = this.store.put("aiMemory", { ...v, id: id || randomUUID(), updatedAt: new Date().toISOString() }); this.notify(); return result; }
+  preferences(): AIUserPreferences { return this.store.get("aiPreference", "preferences") || { id: "preferences", defaultConnectionId: "codex", favorites: [], recent: [], names: {} }; }
+  savePreferences(input: unknown) { const v = z.object({ defaultConnectionId: z.string().max(100), favorites: z.array(z.string().max(400)).max(200), recent: z.array(z.string().max(400)).max(40), names: z.record(z.string().max(400), z.string().max(100)), modelOrder: z.array(z.string().max(400)).max(2000).optional() }).parse(input); this.connection(v.defaultConnectionId); const result = this.store.put("aiPreference", { ...v, id: "preferences" as const }); this.notify(); return result; }
   usage(value: Omit<AIUsage, "id" | "createdAt">) { this.store.put("aiUsage", { ...value, id: randomUUID(), createdAt: new Date().toISOString() }); }
 }

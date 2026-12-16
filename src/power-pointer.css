@@ -63,6 +63,21 @@
   align-items: flex-start;
   gap: 2px;
 }
+.pointer-explain-row {
+  display: flex;
+  align-items: stretch;
+}
+.pointer-explain-row .pointer-explain {
+  flex: 1;
+  min-width: 0;
+}
+.pointer-menu .pointer-explain-switch {
+  width: auto;
+  flex: none;
+  font-size: 12px;
+  color: #6f675f;
+  padding: 10px 8px;
+}
 .pointer-menu .pointer-explain small {
   max-width: 100%;
   overflow: hidden;

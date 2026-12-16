@@ -41,7 +41,6 @@ export interface AssistantProfile {
   settings: AISettings;
   scope: "page" | "nearby" | "full";
   tools: AssistantTool[];
-  mcpToolIds: string[];
   builtin?: boolean;
   updatedAt: string;
 }
@@ -51,24 +50,14 @@ export interface AIUserPreferences {
   favorites: string[];
   recent: string[];
   names: Record<string, string>;
-  profiles: Record<"quick" | "deep" | "batch", AISettings>;
   // The user's own model order (modelKey list); models not in it follow in their usual order.
   modelOrder?: string[];
-}
-export interface AIMemory {
-  id: string;
-  courseId?: string;
-  kind: "preference" | "glossary" | "goal";
-  title: string;
-  text: string;
-  updatedAt: string;
 }
 export interface AIContext {
   capturedAt: string;
   documentIds: string[];
   sources: Source[];
   notes: { id: string; title: string; text: string }[];
-  memories: AIMemory[];
   history: { id: string; question: string; answer: string }[];
   compressed: boolean;
 }
@@ -118,24 +107,6 @@ export interface ToolTask {
   pendingTool?: { id: string; name: string; arguments: Record<string, unknown> };
   webSources?: { url: string; title: string; text: string }[];
   searchService?: string;
-}
-export interface ExternalTool {
-  id: string;
-  name: string;
-  description: string;
-  inputSchema: Record<string, unknown>;
-  enabled: boolean;
-  readOnly: boolean;
-}
-export interface MCPConnection {
-  id: string;
-  name: string;
-  url: string;
-  enabled: boolean;
-  hasKey?: boolean;
-  tools: ExternalTool[];
-  checkedAt?: string;
-  error?: string;
 }
 type ModelChoice = { connectionId?: string; model?: string };
 export function selectedModel(models: AIModel[], value: ModelChoice, defaultConnection = DEFAULT_CONNECTION) {
@@ -224,11 +195,8 @@ export function moveModel<T extends { connectionId?: string; model: string }>(mo
   [keys[i], keys[j]] = [keys[j], keys[i]];
   return keys;
 }
-export const profileLabels = { quick: "快速解释", deep: "深入分析", batch: "批量整理" };
 export function builtinAssistants(): AssistantProfile[] {
   return [
     ["explain", "课程讲解", "把概念讲清楚，联系原文与例子。", "先直接回答，再按需要补充解释和一个恰当例子。区分原文与补充，不机械套用长篇模板。"],
-    ["verify", "推导核查", "检查条件、步骤和结论的依据。", "核对前提、符号、每一步推导及适用范围。指出缺失条件和反例；没有充分依据时明确未确认。"],
-    ["practice", "复习出题", "根据已选资料出题，帮助主动回忆。", "围绕资料中的核心概念与易错点设计题目，标注依据。先呈现题目，再给参考答案与解释，避免只考记忆。"],
-  ].map(([id, name, description, prompt]) => ({ id, name, description, prompt, style: "中文，简洁清楚；公式使用 LaTeX，引用真实来源。", settings: {}, scope: "full", tools: ["course", "notes", "web"], mcpToolIds: [], builtin: true, updatedAt: "2026-10-23T00:00:00.000Z" }));
+  ].map(([id, name, description, prompt]) => ({ id, name, description, prompt, style: "中文，简洁清楚；公式使用 LaTeX，引用真实来源。", settings: {}, scope: "full", tools: ["course", "notes", "web"], builtin: true, updatedAt: "2026-10-23T00:00:00.000Z" }));
 }
