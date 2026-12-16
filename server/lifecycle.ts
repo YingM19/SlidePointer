@@ -18,6 +18,7 @@ import type {
   MindMap,
   ReadingSession,
   Turn,
+  Bookmark,
 } from "../shared/types.ts";
 import type { AIMemory, ResearchArtifact, ResearchRun } from "../shared/ai.ts";
 
@@ -78,6 +79,7 @@ export class Lifecycle {
       memories: of<AIMemory>("aiMemory"),
       conversations: of<Conversation>("conversation"),
       notes: of<LearningNote>("note"),
+      bookmarks: of<Bookmark>("bookmark"),
       research: of<ResearchRun>("aiResearch"),
       artifacts: of<ResearchArtifact>("aiArtifact"),
     };
@@ -116,6 +118,7 @@ export class Lifecycle {
       detach("mindMap", r.documentMaps);
       detach("conversation", r.conversations);
       detach("note", r.notes);
+      detach("bookmark", r.bookmarks);
       detach("aiResearch", r.research);
       detach("aiArtifact", r.artifacts);
       if (r.notes.length) this.store.put("meta", { id: "notes", version: (this.store.get<{ version: number }>("meta", "notes")?.version || 0) + 1 });
