@@ -9,7 +9,6 @@ import { OverviewWorkspace } from "./OverviewWorkspace.tsx";
 import { BookmarkPeek, BookmarksPane } from "./Bookmarks.tsx";
 import { BookmarksContext, useBookmarks } from "./useBookmarks.ts";
 import { MaterialsWorkspace } from "./MaterialsWorkspace.tsx";
-import { HistoryWorkspace } from "./HistoryWorkspace.tsx";
 import { CreateCourse } from "./CreateCourse.tsx";
 import {
   isShortcutMenu,
@@ -464,7 +463,6 @@ function App() {
                         overview: "list",
                         materials: "slides",
                         mindmap: "map",
-                        history: "history",
                       }[view]
                     }
                     size={18}
@@ -878,7 +876,6 @@ function App() {
           />
         )}
         {r.workspaceView === "mindmap" && <MindMapWorkspace r={r} />}
-        {r.workspaceView === "history" && <HistoryWorkspace r={r} />}
       </div>
       <ReadingWindows controller={reading} r={r} />
       {creating && <CreateCourse r={r} onClose={() => setCreating(false)} />}
